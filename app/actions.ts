@@ -29,6 +29,8 @@ const OPS: Record<string, (a: Actor | null, f: Fields) => Promise<unknown>> = {
   "outreach.create": (a, f) => s.logOutreach(a, f.creatorId, f),
   "outreach.delete": (a, f) => s.deleteOutreach(a, f.outreachId),
   "proposal.create": (a, f) => s.createProposal(a, f.id, f),
+  "proposal.update": (a, f) => s.updateProposal(a, f.proposalId, f),
+  "proposal.draft_script": (a, f) => s.draftProposalScript(a, f.proposalId),
   "proposal.send": (a, f) => s.sendProposal(a, f.proposalId),
   "proposal.delete": (a, f) => s.deleteProposal(a, f.proposalId),
   "user.create": (a, f) => s.createUser(a, f),

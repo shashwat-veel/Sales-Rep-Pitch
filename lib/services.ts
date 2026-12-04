@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
-import { isValidObjectId } from "mongoose";
+import mongoose, { isValidObjectId } from "mongoose";
 import { parseHandles } from "./analyze.ts";
 import { extractBrandKit } from "./brandkit.ts";
+import { pitchFacts } from "./pitch.ts";
+import { generateProposalScript } from "./proposal.ts";
 import {
   ActivityLog,
   AnalysisOutcome,
@@ -282,8 +284,10 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
     AnalysisOutcome.findOne({ businessId: b._id, kind: "brand_toolkit" }).sort({ version: -1 }).populate("generatedBy", "name").lean(),
   ]);
   await b.populate("ownerId", "name email");
+  const recommendations = await recommendCreators(me, b._id).catch(() => ({ keywords: [], items: [] as Record<string, unknown>[] }));
   return {
     business: b.toObject(),
+    recommendations,
     creators,
     outreach,
     proposals,
@@ -516,6 +520,38 @@ export async function extractBrandToolkit(actor: Actor | null, businessId: unkno
     after: { niche: kit.niche, colors: kit.colors.length, keywords: kit.keywords.length },
   });
   return o;
+}
+
+/**
+ * Best-suited creators from the Veel pool (cerberus_creators replica), matched on the business's niche keywords
+ * (brand toolkit keywords + niche words) against each creator's most-used hashtags. Ranked by hashtag overlap, then followers.
+ */
+export async function recommendCreators(actor: Actor | null, businessId: unknown, limit = 12) {
+  const me = requireAuth(actor);
+  const b = await getOwned(Business, me, businessId, "Business not found");
+  const kit = await AnalysisOutcome.findOne({ businessId: b._id, kind: "brand_toolkit" }).sort({ version: -1 }).lean();
+  const kw = new Set<string>();
+  for (const k of (kit?.data?.keywords as string[] | undefined) ?? []) kw.add(String(k).toLowerCase());
+  for (const w of str(b.niche).toLowerCase().split(/[^a-z0-9]+/)) if (w.length > 2) kw.add(w);
+  const keywords = [...kw].slice(0, 20);
+  if (keywords.length === 0) return { keywords, items: [] as Record<string, unknown>[] };
+  try {
+    const items = await mongoose.connection
+      .collection("cerberus_creators")
+      .aggregate([
+        { $match: { hashtags: { $in: keywords } } },
+        { $addFields: { matched: { $setIntersection: ["$hashtags", keywords] } } },
+        { $addFields: { matches: { $size: "$matched" } } },
+        { $sort: { matches: -1, followers: -1 } },
+        { $limit: limit },
+        { $project: { _id: 0, handle: 1, fullName: 1, followers: 1, avatarUrl: 1, matched: 1, matches: 1 } },
+      ])
+      .toArray();
+    return { keywords, items };
+  } catch {
+    // Replica not synced yet — recommend nothing rather than fail.
+    return { keywords, items: [] as Record<string, unknown>[] };
+  }
 }
 
 // ---------------------------------------------------------------- meeting minutes
@@ -782,6 +818,31 @@ export async function sendProposal(actor: Actor | null, id: unknown) {
     summary: `Marked proposal "${pr.title}" as sent`,
     before: { status: "draft" },
     after: { status: "sent" },
+  });
+  return pr;
+}
+
+/** Drafts the proposal's script with Gemini from the business's latest analysis + brand toolkit, into its notes. */
+export async function draftProposalScript(actor: Actor | null, id: unknown) {
+  const me = requireAuth(actor);
+  const pr = await getOwned(Proposal, me, id, "Proposal not found");
+  if (pr.deletedAt) throw bad("This proposal was deleted");
+  const b = await getOwned(Business, me, pr.businessId, "Business not found");
+  const o = await getOutcomes(actor, b._id, {});
+  if (!o.run) throw bad("Run an analysis first, then draft the script.");
+  const kitDoc = await AnalysisOutcome.findOne({ businessId: b._id, kind: "brand_toolkit" }).sort({ version: -1 }).lean();
+  const kit = kitDoc?.data
+    ? { niche: kitDoc.data.niche, products: kitDoc.data.products, audience: kitDoc.data.audience, tone: kitDoc.data.tone }
+    : null;
+  const { script, model } = await generateProposalScript(pitchFacts(reportFromOutcomes(o.analysis)), kit);
+  pr.notes = script;
+  await pr.save();
+  await recordActivity(me, {
+    action: "proposal.script_drafted",
+    entityType: "proposal",
+    entityId: pr._id,
+    businessId: b._id,
+    summary: `Drafted the proposal script for "${pr.title}" with ${model}`,
   });
   return pr;
 }
