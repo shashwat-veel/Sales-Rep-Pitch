@@ -3,14 +3,16 @@ import { currentActor } from "@/lib/session";
 import { logout } from "./actions";
 import { Logo } from "./logo";
 import { NavLinks } from "./nav-links";
-import { smallButton } from "./ui";
+import { ThemeToggle } from "./theme-toggle";
+import { Icon, type IconName } from "./ui";
 
-/** Signed-in user, admin links for the super admin, sign out. Renders nothing when signed out. */
+/** Signed-in user, admin links for the super admin, theme, sign out. Renders nothing when signed out. */
 export async function UserBar() {
   const user = await currentActor();
   if (!user) return null;
-  const links: [string, string][] = [["/businesses", "Businesses"]];
-  if (user.role === "super_admin") links.push(["/admin", "Dashboard"], ["/admin/members", "Members"], ["/admin/activity", "Activity"]);
+  const admin = user.role === "super_admin";
+  const links: [string, string, IconName][] = [["/businesses", "Pipeline", "board"]];
+  if (admin) links.push(["/admin", "Dashboard", "chart"], ["/admin/members", "Team", "users"], ["/admin/activity", "Activity", "activity"]);
   const initials = user.name
     .split(/\s+/)
     .map((w) => w[0])
@@ -18,22 +20,30 @@ export async function UserBar() {
     .slice(0, 2)
     .toUpperCase();
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-card">
-      <div className="mx-auto flex min-h-16 w-full max-w-7xl flex-wrap items-center gap-5 px-4 py-2 sm:px-8">
-        <Link href="/businesses" aria-label="Home">
+    <header className="sticky top-0 z-30 border-b border-line bg-card/85 backdrop-blur-md backdrop-saturate-150">
+      <div className="mx-auto flex min-h-16 w-full max-w-[1240px] flex-wrap items-center gap-3.5 px-4 sm:px-[4vw]">
+        <Link href="/businesses" aria-label="Home" className="rounded-[10px] p-1">
           <Logo />
         </Link>
         <NavLinks links={links} />
-        <span className="ml-auto flex items-center gap-3 text-sm">
-          <span className="text-right leading-tight max-sm:hidden">
-            <span className="block font-medium">{user.name}</span>
-            <span className="text-xs text-muted">{user.role === "super_admin" ? "Super admin" : "Member"}</span>
-          </span>
-          <span className="flex size-9 items-center justify-center rounded-full bg-vt text-xs font-semibold text-vtx" aria-hidden="true">
-            {initials}
+        <span className="ml-auto flex items-center gap-2.5">
+          <Link href="/businesses#new" className="flex size-10 items-center justify-center rounded-full border border-line bg-card text-ink2 hover:border-v hover:text-vtx" aria-label="Research a new business">
+            <Icon name="plus" />
+          </Link>
+          <ThemeToggle />
+          <span className="flex items-center gap-2.5 rounded-full border border-line bg-card py-[3px] pr-3 pl-[3px] max-lg:pr-[3px]">
+            <span className="flex size-[34px] items-center justify-center rounded-full bg-v text-[13px] font-semibold text-white" aria-hidden="true">
+              {initials}
+            </span>
+            <span className="leading-tight max-lg:hidden">
+              <span className="block text-[13px] font-semibold">{user.name}</span>
+              <span className="text-[11px] text-muted">{admin ? "Super admin" : "Sales rep"}</span>
+            </span>
           </span>
           <form action={logout}>
-            <button className={smallButton}>Sign out</button>
+            <button className="flex size-10 items-center justify-center rounded-full border border-line bg-card text-ink2 hover:border-v hover:text-vtx" aria-label="Sign out" title="Sign out">
+              <Icon name="logout" />
+            </button>
           </form>
         </span>
       </div>
