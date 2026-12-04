@@ -1,36 +1,44 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Sales Prospector
 
-## Getting Started
+Internal tool for the sales team. Enter a business's Instagram handle and up to 3 competitors to see:
 
-First, run the development server:
+- followers, average interactions, engagement rate and posting rate per account
+- which formats (Reel, Carousel, Image, Video) beat each account's own average
+- posts with above-normal engagement (more than 1.5× the account average, the same rule as Cerberus `CreatorAnalysis`)
+- hashtags competitors use that the business doesn't
+- accounts the business and competitors tag in captions, with followers, engagement and shared hashtags
+- a **creator request list CSV** whose columns match Cerberus `CreateSoftUserDTO`, so the data team can upload it through the existing soft-user import
+
+## Setup
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env.local   # fill in both values
+npm install
+npm run dev                  # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+| Variable | What |
+| --- | --- |
+| `IG_USER_ID` | ID of the Instagram **business** account that makes the calls (the one Cerberus uses for Business Discovery works) |
+| `IG_ACCESS_TOKEN` | Long-lived token for that account with `instagram_basic` and `pages_read_engagement` |
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Uses the Instagram Graph API **Business Discovery** endpoint (v24.0), so it can only read **business and creator** accounts. Personal or private accounts show as "not found".
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Commands
 
-## Learn More
+`npm run dev` · `npm run build` · `npm start` · `npm test` (analysis logic) · `npm run lint`
 
-To learn more about Next.js, take a look at the following resources:
+## Layout
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+- `lib/analyze.ts`: pure analysis (handles, tags, engagement, formats, creator ranking, CSV)
+- `lib/instagram.ts`: Business Discovery call, cached per handle for hours (`"use cache"`)
+- `lib/report.ts`: puts the analysis together for the page and the CSV
+- `app/page.tsx`: the report UI (Server Components, streamed with Suspense)
+- `app/api/creators/route.ts`: CSV download
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Not done yet
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Checking whether a tagged account is already on Veel
+- LLM tagging of post themes and the written pitch summary
+- Website crawl; TikTok and YouTube
+- Login (run it on the internal network only until auth is added)

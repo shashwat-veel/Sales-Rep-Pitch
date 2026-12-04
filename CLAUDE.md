@@ -1,0 +1,71 @@
+@AGENTS.md
+
+# CLAUDE.md: Sales Prospector
+
+Internal tool for Veel's sales team. After sales decides to pursue a business, they enter its Instagram handle and up to
+3 competitors. The tool shows what content works for them and their competitors, finds the creators they tag, and
+exports a creator request list the data team imports into Veel before the proposal is sent.
+
+## Why this exists (decided Dec 2026)
+
+- Veel compared two ideas: **Creative DNA** (explain why campaign videos performed) and this **sales prospecting tool**.
+  With few businesses and few campaigns today, the sales tool goes first: it doesn't need Veel's campaign volume and it
+  targets acquisition. Creative DNA waits until there are a few dozen posted campaign videos per niche.
+- Plan: (1) lightweight tool tested on ~10 real pitches, measuring replies, meetings and wins vs. the usual way;
+  (2) if it helps, a free public "competitor audit" for inbound leads; (3) a fuller internal tool; (4) Creative DNA.
+- The post classifier (format/theme/product/collab tagging) is meant to be shared with Creative DNA later; keep it
+  reusable when added.
+- Comparison doc for leadership (plain language): https://claude.ai/artifact/6g4nGoi9GMQ9LkZMc2BTkX
+- Technical build map: https://claude.ai/artifact/1FKFzsXohxH4avVz7AxdTD
+
+## Scope rules
+
+- **Instagram only for now.** It uses the Graph API Business Discovery endpoint (v24.0), the same call as Cerberus
+  `Adapter/SocialMedia/Instagram/Extension/InstagramFieldExtensions.cs`. It can read business/creator accounts only,
+  and it returns likes, comments, captions, timestamps and formats. It does **not** return reach, saves, sales or the
+  "Paid partnership" label.
+- **No scraping.** Use official APIs or a licensed data vendor only. TikTok needs a vendor (no official API for other accounts).
+- The IG hashtag API returns no author username, so creator discovery uses **caption @mentions** (the "mention graph"),
+  not hashtag search.
+- Wording: "above-normal engagement", never "this campaign made money". Creator outreach asks about interest and
+  availability only, and never promises pay before the business signs.
+- "Above normal" = more than 1.5× the account's average likes + comments (mirrors Cerberus
+  `Core/Domains/CreatorAnalysis.Calculator.cs` `CalculateViralPostCount`).
+
+## Creator request list → Veel
+
+The CSV columns match Cerberus `src/Commons/Contracts/CreateSoftUserDTO.cs` (`[Name(...)]` attributes), so the data team
+uploads it through the existing soft-user import: Apollo `UploadSoftUserCSVFacade` → `SoftUserCSVUploaded` →
+sanitisation → `BatchedSoftUserIngestionConsumer` → soft creator in Cerberus (`SoftUserDetail`). Format rules found in
+Cerberus:
+- list columns are separated with `;` (`CsvHelperTypeCollectionConverterUtils`)
+- `engagement_rate` is a **percent** (Cerberus rounds it to an int)
+- `priority` is a `CreatorPriority` name: Lowest, Low, Medium, High, Highest
+
+## Related Veel services (sibling repos in ../)
+
+| Repo | Useful here |
+| --- | --- |
+| `../cerberus` (.NET) | Identity, soft creators (`SoftUserDetail`: `SocialHandle`, `MostUsedHashtags`, `MostUsedMentions`), IG/YouTube handle analysis (`GetCreatorAnalysisFacade`), placeholder creators from IG handles (`CreateTemporaryUsersByThirdPartySubjectsFacade`) |
+| `../Selena` (Python, OpenAI) | Website crawl (`business_url_insights_extractor_service.py`), brand toolkit, UGC readiness score, creator search/recommendation, content-angle and campaign prompts |
+| `../zeus` (.NET) | Campaigns, `BusinessCreatorCollaboration` (who worked with whom on Veel), IG DMs (`ThirdPartyDirectMessage`) |
+| `../apollo` (.NET) | Media, per-post insights, soft-user CSV upload |
+| `../hermes` (.NET) | Email journeys, suppression/unsubscribe (use for creator outreach) |
+
+Shared dev/qa databases are VPN-only and **read-only** for this kind of work.
+
+## Next steps (not built)
+
+1. "Already on Veel?" check for each tagged handle. Match against Cerberus soft creators / third-party profiles by
+   platform + handle; decide between a read-only query and a new Cerberus endpoint.
+2. LLM post classifier + written pitch summary (Selena already uses OpenAI; pick the provider with the team).
+3. Website crawl for products/niche (reuse Selena's extractor rather than rewriting it).
+4. Outreach status per creator (requested → with data team → imported → contacted → interested → confirmed).
+5. Auth before it leaves the internal network.
+
+## Conventions
+
+- Next.js 16 with Cache Components: read `node_modules/next/dist/docs/` before using an API (see AGENTS.md).
+- Keep analysis in `lib/analyze.ts` pure and import-free so `npm test` (`node --test`) can load it directly; add a
+  test there for any new logic.
+- Server Components by default; add client components only for real interactivity.
