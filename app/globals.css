@@ -1,38 +1,59 @@
 @import "tailwindcss";
 
-/* Veel look: lavender ground, violet accent, Poppins. Light and dark through light-dark(). */
+/* Veel brand: violet #4119F4, navy ink #040231, lavender ground #F8F8FF, Poppins.
+   Light and dark follow the system unless the rep picks one in the top bar (data-theme on <html>). */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f8f8ff, #0e0b1f);
-  --card: light-dark(#ffffff, #17132e);
-  --line: light-dark(#e4e4fd, #2c2650);
-  --ink: light-dark(#171717, #f2f0ff);
-  --muted: light-dark(#5f5f6e, #a9a4c7);
+  --bg: light-dark(#f8f8ff, #06051a);
+  --card: light-dark(#ffffff, #0f0d2b);
+  --sunk: light-dark(#f2f1fe, #151239);
+  --line: light-dark(#e7e6fa, #221f4c);
+  --line2: light-dark(#d6d3f6, #332f66);
+  --ink: light-dark(#040231, #f5f4ff);
+  --ink2: light-dark(#2a2850, #d6d3f3);
+  --muted: light-dark(#64637e, #9d9ac6);
   --v: #4119f4;
-  --vh: #3412d0;
-  --vt: light-dark(#eeeefb, #251d52);
-  --vt2: light-dark(#f5f2ff, #1d1744);
-  --vtx: light-dark(#2e14b8, #c9beff);
-  --okb: light-dark(#dcfce7, #0f2e1c);
-  --ok: light-dark(#166534, #86efac);
-  --wb: light-dark(#fff1e6, #2e1a0b);
-  --w: light-dark(#9a3412, #fdba74);
-  --badb: light-dark(#ffdfe4, #3a1420);
-  --bad: light-dark(#9f1239, #fda4af);
-  --off: light-dark(#f3f3f6, #221e3a);
+  --vh: light-dark(#3410d6, #5a36ff);
+  --vt: light-dark(#eeebff, #1d1854);
+  --vt2: light-dark(#f5f2ff, #151239);
+  --vtx: light-dark(#3410d6, #b8a8ff);
+  --ring: light-dark(rgba(65, 25, 244, 0.28), rgba(140, 115, 255, 0.4));
+  --okb: light-dark(#e4f8eb, #0d2a1c);
+  --ok: light-dark(#15803d, #6ee7a0);
+  --wb: light-dark(#fff3e3, #2b1b0b);
+  --w: light-dark(#b45309, #fdba74);
+  --badb: light-dark(#ffe8ec, #371224);
+  --bad: light-dark(#be123c, #fda4af);
+  --off: light-dark(#f1f1f6, #1a1838);
+  --talk: light-dark(#040231, #17124a);
+  --talktx: #c9c3ff;
+  --em: light-dark(#4119f4, #9c86ff);
+  --sh: 0 1px 2px light-dark(rgba(4, 2, 49, 0.04), rgba(0, 0, 0, 0.3)), 0 6px 24px light-dark(rgba(4, 2, 49, 0.05), rgba(0, 0, 0, 0.25));
+  --sh2: 0 2px 4px light-dark(rgba(4, 2, 49, 0.05), rgba(0, 0, 0, 0.3)), 0 18px 48px light-dark(rgba(65, 25, 244, 0.14), rgba(65, 25, 244, 0.28));
+  --hero: radial-gradient(120% 80% at 50% 0%, light-dark(#ece7ff, #231b66) 0%, transparent 60%);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 @theme inline {
   --color-bg: var(--bg);
   --color-card: var(--card);
+  --color-sunk: var(--sunk);
   --color-line: var(--line);
+  --color-line2: var(--line2);
   --color-ink: var(--ink);
+  --color-ink2: var(--ink2);
   --color-muted: var(--muted);
   --color-v: var(--v);
   --color-vh: var(--vh);
   --color-vt: var(--vt);
   --color-vt2: var(--vt2);
   --color-vtx: var(--vtx);
+  --color-ring: var(--ring);
   --color-okb: var(--okb);
   --color-ok: var(--ok);
   --color-wb: var(--wb);
@@ -40,6 +61,11 @@
   --color-badb: var(--badb);
   --color-bad: var(--bad);
   --color-off: var(--off);
+  --color-talk: var(--talk);
+  --color-talktx: var(--talktx);
+  --color-em: var(--em);
+  --shadow-sh: var(--sh);
+  --shadow-sh2: var(--sh2);
   --font-sans: var(--font-poppins);
 }
 
@@ -47,6 +73,14 @@ body {
   background: var(--bg);
   color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
+  overflow-x: clip;
+}
+
+h1,
+h2,
+h3 {
+  letter-spacing: -0.02em;
+  line-height: 1.15;
 }
 
 :focus-visible {
@@ -57,4 +91,13 @@ body {
 input[type="checkbox"],
 input[type="radio"] {
   accent-color: var(--v);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
 }

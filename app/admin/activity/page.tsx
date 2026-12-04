@@ -25,7 +25,7 @@ async function Log({ searchParams }: { searchParams: PageProps<"/admin/activity"
   const [log, users] = await Promise.all([listActivity(me, { ...params, page: one(sp.page) }), listUsers(me)]);
   return (
     <div className="mt-6">
-      <form className="mb-4 grid gap-3 rounded-3xl border border-line bg-card p-4 sm:grid-cols-5 sm:items-end">
+      <form className="mb-4 grid gap-3 rounded-[20px] border border-line bg-card p-4 shadow-sh sm:grid-cols-5 sm:items-end">
         <label className={label}>
           Member
           <select name="userId" defaultValue={params.userId ?? ""} className={input}>

@@ -7,12 +7,12 @@ export const metadata = { title: "Sign in · Prospect report" };
 
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
-    <main className="flex flex-1 items-center justify-center bg-linear-to-b from-vt2 to-bg px-4 py-16">
-      <div className={`${card} grid w-full max-w-sm gap-6 p-8 shadow-[0_8px_30px_rgba(65,25,244,.10)]`}>
+    <main className="flex flex-1 items-center justify-center bg-(image:--hero) px-4 py-16">
+      <div className={`${card} grid w-full max-w-md gap-6 p-[clamp(24px,5vw,40px)] shadow-sh2`}>
         <Logo />
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Sign in</h1>
-          <p className="mt-1 text-sm text-muted">Accounts are created by the super admin.</p>
+          <h1 className="text-[clamp(28px,4vw,34px)] font-semibold">Welcome back</h1>
+          <p className="mt-1.5 text-sm text-muted">Sign in with your work email. Accounts are created by the super admin.</p>
         </div>
         <form action={login} className="grid gap-4">
           <Suspense>
@@ -37,7 +37,7 @@ async function LoginError({ searchParams }: { searchParams: PageProps<"/login">[
   const { error } = await searchParams;
   if (!error) return null;
   return (
-    <p role="alert" className="rounded-2xl border border-bad/30 bg-badb px-4 py-3 text-sm font-medium text-bad">
+    <p role="alert" className="rounded-[14px] border border-bad/30 bg-badb px-4 py-3 text-sm font-medium text-bad">
       Wrong email or password, or the account is disabled.
     </p>
   );
