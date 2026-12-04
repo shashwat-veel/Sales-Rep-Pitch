@@ -1,0 +1,109 @@
+"use server";
+
+import { cookies, headers } from "next/headers";
+import { redirect } from "next/navigation";
+import { requestMeta, SESSION_COOKIE } from "@/lib/api";
+import { connectDb } from "@/lib/mongo";
+import { HttpError, type Actor } from "@/lib/rbac";
+import { buildReport } from "@/lib/report";
+import * as s from "@/lib/services";
+import { currentActor } from "@/lib/session";
+
+type Fields = Record<string, unknown>;
+
+/** Allow-listed form operations. Each service checks the session and ownership itself. */
+const OPS: Record<string, (a: Actor | null, f: Fields) => Promise<unknown>> = {
+  "business.update": (a, f) => s.updateBusiness(a, f.id, f),
+  "business.status": (a, f) => s.changeStatus(a, f.id, f),
+  "business.delete": (a, f) => s.deleteBusiness(a, f.id),
+  "brand_profile.save": (a, f) => s.saveBrandProfile(a, f.id, f),
+  "meeting.create": (a, f) => s.createMeeting(a, f.id, f),
+  "meeting.update": (a, f) => s.updateMeeting(a, f.meetingId, f),
+  "meeting.delete": (a, f) => s.deleteMeeting(a, f.meetingId),
+  "creator.add": (a, f) => s.addCreator(a, f.id, f),
+  "creator.status": (a, f) => s.setCreatorStatus(a, f.creatorId, f.status),
+  "creator.remove": (a, f) => s.removeCreator(a, f.creatorId),
+  "creator.submit": (a, f) => s.submitToDataTeam(a, f.id),
+  "outreach.create": (a, f) => s.logOutreach(a, f.creatorId, f),
+  "outreach.delete": (a, f) => s.deleteOutreach(a, f.outreachId),
+  "proposal.create": (a, f) => s.createProposal(a, f.id, f),
+  "proposal.send": (a, f) => s.sendProposal(a, f.proposalId),
+  "proposal.delete": (a, f) => s.deleteProposal(a, f.proposalId),
+  "user.create": (a, f) => s.createUser(a, f),
+  "user.update": (a, f) => s.updateUser(a, f.userId, f),
+  "analysis.run": (a, f) => runAnalysis(a, f.id),
+};
+
+function fields(form: FormData): Fields {
+  const f: Fields = {};
+  for (const k of new Set(form.keys())) {
+    if (k.startsWith("$ACTION")) continue;
+    f[k] = k === "creatorRequestIds" ? form.getAll(k).map(String) : String(form.get(k));
+  }
+  return f;
+}
+
+/** Only same-site paths, so a crafted form can't redirect elsewhere. */
+const safeBack = (v: unknown, fallback = "/businesses") => (typeof v === "string" && /^\/(?!\/)/.test(v) ? v : fallback);
+const withError = (back: string, msg: string) => `${back}${back.includes("?") ? "&" : "?"}error=${encodeURIComponent(msg)}`;
+
+async function attempt(back: string, fn: () => Promise<unknown>) {
+  try {
+    await fn();
+  } catch (e) {
+    if (!(e instanceof HttpError)) throw e;
+    redirect(e.status === 401 ? "/login" : withError(back, e.message));
+  }
+}
+
+/** Fetches the Instagram analysis and saves it as a new version of every outcome. */
+async function runAnalysis(actor: Actor | null, id: unknown) {
+  const { business } = await s.businessDetail(actor, id);
+  await s.saveAnalysis(actor, id, await buildReport(business.brand, business.competitors));
+}
+
+export async function mutate(form: FormData) {
+  const f = fields(form);
+  const back = safeBack(f.back);
+  const op = OPS[String(f.op)];
+  if (!op) redirect(withError(back, "Unknown action"));
+  const actor = await currentActor();
+  await attempt(back, () => op(actor, f));
+  redirect(f.op === "business.delete" ? "/businesses" : back);
+}
+
+/** Add a business, run its first analysis, open it. */
+export async function addBusiness(form: FormData) {
+  const f = fields(form);
+  const actor = await currentActor();
+  let id = "";
+  await attempt("/businesses", async () => {
+    id = String((await s.createBusiness(actor, f))._id);
+  });
+  await attempt(`/businesses/${id}`, () => runAnalysis(actor, id));
+  redirect(`/businesses/${id}?tab=outcomes`);
+}
+
+export async function login(form: FormData) {
+  await connectDb();
+  let session: Awaited<ReturnType<typeof s.login>> | undefined;
+  await attempt("/login", async () => {
+    session = await s.login(form.get("email"), form.get("password"), requestMeta(await headers()));
+  });
+  if (!session) redirect("/login");
+  (await cookies()).set(SESSION_COOKIE, session.token, {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production", // production must be served over HTTPS
+    path: "/",
+    expires: session.expiresAt,
+  });
+  redirect("/businesses");
+}
+
+export async function logout() {
+  const jar = await cookies();
+  await attempt("/businesses", async () => s.logout(await currentActor(), jar.get(SESSION_COOKIE)?.value));
+  jar.delete(SESSION_COOKIE);
+  redirect("/login");
+}
