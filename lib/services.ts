@@ -319,9 +319,11 @@ type Data = any;
 /** Rebuilds the Report one analysis run was saved from (see saveAnalysis). */
 export function reportFromOutcomes(analysis: Outcome[]): Report {
   const pick = (kind: string) => analysis.find((x) => x.kind === kind)?.data as Data;
+  // Runs saved before paid-post detection have no paidPosts.
+  const account = (a: Data) => (a ? { paidPosts: [], ...a } : null);
   return {
-    brand: pick("what_works")?.analysis ?? null,
-    competitors: analysis.filter((x) => x.kind === "competitor" && (x.data as Data)?.analysis).map((x) => (x.data as Data).analysis),
+    brand: account(pick("what_works")?.analysis),
+    competitors: analysis.filter((x) => x.kind === "competitor" && (x.data as Data)?.analysis).map((x) => account((x.data as Data).analysis)),
     failed: pick("report")?.failed ?? [],
     creators: (pick("creator_suggestions")?.creators ?? []).map((c: Data) => ({ tagsBack: [], onVeel: false, ...c })),
     ads: pick("report")?.ads ?? [],
