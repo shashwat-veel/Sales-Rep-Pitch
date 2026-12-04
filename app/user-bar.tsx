@@ -11,7 +11,10 @@ export async function UserBar() {
   const user = await currentActor();
   if (!user) return null;
   const admin = user.role === "super_admin";
-  const links: [string, string, IconName][] = [["/businesses", "Pipeline", "board"]];
+  const links: [string, string, IconName][] = [
+    ["/businesses", "Pipeline", "board"],
+    ["/leads", "Leads", "briefcase"],
+  ];
   if (admin) links.push(["/admin", "Dashboard", "chart"], ["/admin/members", "Team", "users"], ["/admin/activity", "Activity", "activity"]);
   const initials = user.name
     .split(/\s+/)

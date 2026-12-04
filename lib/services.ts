@@ -2,6 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import mongoose, { isValidObjectId } from "mongoose";
 import { parseHandles } from "./analyze.ts";
 import { extractBrandKit } from "./brandkit.ts";
+import type { CheckedIdea, CompetitorInputs } from "./competitors.ts";
+import { listLeads as fetchLeads } from "./leads.ts";
 import { pitchFacts } from "./pitch.ts";
 import { generateProposalScript } from "./proposal.ts";
 import {
@@ -272,7 +274,7 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
   const me = requireAuth(actor);
   const b = await getOwned(Business, me, id, "Business not found");
   const q = { businessId: b._id, ...scope(me) };
-  const [creators, outreach, proposals, meetings, statusHistory, activity, versions, pitch, brandToolkit] = await Promise.all([
+  const [creators, outreach, proposals, meetings, statusHistory, activity, versions, pitch, brandToolkit, competitorIdeas] = await Promise.all([
     CreatorRequest.find(q).sort({ createdAt: 1 }).lean(),
     Outreach.find(q).sort({ createdAt: -1 }).lean(),
     Proposal.find(q).sort({ createdAt: -1 }).lean(),
@@ -282,6 +284,7 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
     AnalysisOutcome.find({ businessId: b._id, kind: { $in: ["report", "brand_profile"] } }).select("kind version run generatedAt").sort({ version: -1 }).lean(),
     AnalysisOutcome.findOne({ businessId: b._id, kind: "pitch_summary" }).sort({ version: -1 }).populate("generatedBy", "name").lean(),
     AnalysisOutcome.findOne({ businessId: b._id, kind: "brand_toolkit" }).sort({ version: -1 }).populate("generatedBy", "name").lean(),
+    AnalysisOutcome.findOne({ businessId: b._id, kind: "competitor_suggestions" }).sort({ version: -1 }).populate("generatedBy", "name").lean(),
   ]);
   await b.populate("ownerId", "name email");
   const recommendations = await recommendCreators(me, b._id).catch(() => ({ keywords: [], items: [] as Record<string, unknown>[] }));
@@ -298,6 +301,7 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
     profileVersions: versions.filter((v) => v.kind === "brand_profile").map((v) => ({ version: v.version, run: v.run, generatedAt: v.generatedAt })),
     pitch,
     brandToolkit,
+    competitorIdeas,
   };
 }
 
@@ -359,6 +363,64 @@ export async function savePitch(actor: Actor | null, businessId: unknown, run: n
     entityId: b._id,
     businessId: b._id,
     summary: `Wrote talking points v${version} for @${b.brand} (run ${run}, ${pitch.model})`,
+  });
+  return doc.toObject();
+}
+
+/** Businesses hiring UGC creators, from job boards. Any signed-in user; reads only, so no activity entry. */
+export async function listLeads(actor: Actor | null, q: Record<string, unknown> = {}) {
+  requireAuth(actor);
+  return fetchLeads({ source: str(q.source), q: str(q.q) });
+}
+
+/** What Gemini needs to propose competitors: the business, its latest brand toolkit and Instagram profile. */
+export async function competitorInputs(actor: Actor | null, businessId: unknown): Promise<CompetitorInputs> {
+  const me = requireAuth(actor);
+  const b = await getOwned(Business, me, businessId, "Business not found");
+  if (b.deletedAt) throw bad("This business was deleted");
+  const [kit, profile] = await Promise.all([
+    AnalysisOutcome.findOne({ businessId: b._id, kind: "brand_toolkit" }).sort({ version: -1 }).lean(),
+    AnalysisOutcome.findOne({ businessId: b._id, kind: "brand_profile" }).sort({ version: -1 }).lean(),
+  ]);
+  const k = (kit?.data ?? {}) as Data;
+  const p = (profile?.data ?? {}) as Data;
+  return {
+    brand: b.brand,
+    name: b.name || p.name || "",
+    niche: b.niche || k.niche || p.niche || "",
+    keywords: k.keywords ?? [],
+    products: k.products || p.products || "",
+    audience: k.audience ?? "",
+    biography: p.biography ?? "",
+    followers: p.followers ?? null,
+    current: b.competitors,
+  };
+}
+
+/** Saves Gemini's checked competitor ideas as a new competitor_suggestions version. The rep applies them separately. */
+export async function saveCompetitorIdeas(actor: Actor | null, businessId: unknown, result: { ideas: CheckedIdea[]; model: string }) {
+  const me = requireAuth(actor);
+  const b = await getOwned(Business, me, businessId, "Business not found");
+  if (b.deletedAt) throw bad("This business was deleted");
+  const version = (await nextVersions(b._id))("competitor_suggestions");
+  const doc = await AnalysisOutcome.create({
+    kind: "competitor_suggestions",
+    subject: "",
+    version,
+    run: null,
+    ownerId: b.ownerId,
+    businessId: b._id,
+    generatedAt: new Date(),
+    generatedBy: me.id,
+    data: { ideas: result.ideas, model: result.model },
+  });
+  const found = result.ideas.filter((i) => i.found).length;
+  await recordActivity(me, {
+    action: "competitors.suggested",
+    entityType: "business",
+    entityId: b._id,
+    businessId: b._id,
+    summary: `Suggested ${result.ideas.length} competitors for @${b.brand} (${found} found on Instagram, ${result.model})`,
   });
   return doc.toObject();
 }

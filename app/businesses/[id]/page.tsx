@@ -191,6 +191,7 @@ function Overview({ d, back, live }: { d: Detail; back: string; live: boolean })
       </div>
 
       <BrandToolkit kit={d.brandToolkit} id={id} back={back} live={live} hasWebsite={!!b.website} />
+      <CompetitorIdeas ideas={d.competitorIdeas} current={b.competitors} id={id} back={back} live={live} />
 
       {live && (
         <>
@@ -334,6 +335,80 @@ async function Outcomes({ me, d, back, live, run, pv }: { me: Actor; d: Detail; 
 
       <Proposals d={d} back={back} live={live} />
     </>
+  );
+}
+
+/** Gemini proposes competitors from the niche; the rep ticks up to 3 and saves them. Nothing changes until they save. */
+function CompetitorIdeas({ ideas, current, id, back, live }: { ideas: Doc | null; current: string[]; id: string; back: string; live: boolean }) {
+  const list: Doc[] = ideas?.data?.ideas ?? [];
+  const fresh = list.filter((i) => !current.includes(i.handle));
+  const suggest = live && (
+    <form action={mutate}>
+      <Op op="competitors.suggest" back={back} id={id} />
+      <SubmitButton pending="Finding competitors…" className={smallButton}>
+        <Icon name="spark" size={16} />
+        {ideas ? "Suggest again" : "Suggest competitors"}
+      </SubmitButton>
+    </form>
+  );
+  return (
+    <Section
+      title="Competitors"
+      note={
+        ideas
+          ? `Suggested by ${ideas.data.model} · ${fmtTime(ideas.generatedAt)} · ${ideas.generatedBy?.name ?? "–"}. Each one was checked on Instagram. Pick up to 3, then save.`
+          : "AI proposes competitors from the niche, brand toolkit and Instagram bio, and checks each one exists on Instagram. You pick which to use."
+      }
+      action={suggest}
+    >
+      <form action={mutate} className="grid gap-4">
+        <Op op="business.update" back={back} id={id} />
+        {/* Unticking everything clears the list. */}
+        <input type="hidden" name="competitors" value="" />
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {current.map((h) => (
+            <IdeaRow key={h} handle={h} checked live={live} note="Current competitor" />
+          ))}
+          {fresh.map((i) => (
+            <IdeaRow
+              key={i.handle}
+              handle={i.handle}
+              live={live && i.found}
+              name={i.name}
+              note={i.found ? `${i.followers == null ? "" : `${Number(i.followers).toLocaleString("en")} followers · `}${i.reason}` : `Not found on Instagram: ${i.error}`}
+              missing={!i.found}
+            />
+          ))}
+        </div>
+        {current.length === 0 && fresh.length === 0 && (
+          <div className="rounded-[14px] border-[1.5px] border-dashed border-line2 p-4 text-center text-[13px] text-muted">No competitors yet. Suggest some, or add them under Business details.</div>
+        )}
+        {live && (current.length > 0 || fresh.some((i) => i.found)) && (
+          <div className="flex flex-wrap items-center gap-3">
+            <button className={`${button} min-h-9 px-3.5 text-[13px]`}>Save competitors</button>
+            <span className={`text-xs ${muted}`}>Up to 3 are kept. Re-run the analysis afterwards to compare them.</span>
+          </div>
+        )}
+      </form>
+    </Section>
+  );
+}
+
+function IdeaRow({ handle, name, note, checked, live, missing }: { handle: string; name?: string; note: string; checked?: boolean; live: boolean; missing?: boolean }) {
+  return (
+    <label className={`flex items-start gap-3 rounded-[14px] border p-3.5 has-checked:border-v has-checked:bg-vt ${missing ? "border-dashed border-line2 opacity-70" : "border-line"} ${live ? "cursor-pointer" : ""}`}>
+      <input type="checkbox" name="competitors" value={handle} defaultChecked={checked} disabled={!live} className="mt-1 size-4" />
+      <Initial name={name || handle} size={32} />
+      <span className="min-w-0 text-sm">
+        <span className="flex flex-wrap items-center gap-x-2">
+          <a href={`https://www.instagram.com/${handle}/`} target="_blank" rel="noreferrer" className="font-semibold hover:text-vtx">
+            @{handle}
+          </a>
+          {name && <span className={`text-xs ${muted}`}>{name}</span>}
+        </span>
+        <span className={`block text-xs ${missing ? "text-w" : muted}`}>{note}</span>
+      </span>
+    </label>
   );
 }
 
@@ -527,11 +602,12 @@ function Proposals({ d, back, live }: { d: Detail; back: string; live: boolean }
                       placeholder="Write or paste your own script, or draft one with AI…"
                       className={textarea}
                     />
-                    <button className={smallButton}>Save script</button>
+                    <button className={`${smallButton} justify-self-start`}>Save script</button>
                   </form>
                   <form action={mutate}>
                     <Op op="proposal.draft_script" back={back} proposalId={String(p._id)} />
                     <SubmitButton pending="Drafting…" className={smallButton}>
+                      <Icon name="spark" size={16} />
                       {p.notes ? "Re-draft with AI" : "Draft script with AI"}
                     </SubmitButton>
                   </form>
@@ -589,7 +665,9 @@ function RecommendedCreators({ d, back, live, id, shortlisted }: { d: Detail; ba
       }
     >
       {items.length === 0 ? (
-        <p className={`text-sm ${muted}`}>{rec.keywords.length ? "No creators in the Veel pool match this niche yet." : "No niche set yet."}</p>
+        <div className="rounded-[14px] border-[1.5px] border-dashed border-line2 p-4 text-center text-[13px] text-muted">
+          {rec.keywords.length ? "No creators in the Veel pool match this niche yet." : "No niche set yet."}
+        </div>
       ) : (
         <Table head={["Creator", "Followers", "Matched hashtags", ""]} minWidth={640}>
           {items.map((c) => {
@@ -597,22 +675,41 @@ function RecommendedCreators({ d, back, live, id, shortlisted }: { d: Detail; ba
             return (
               <tr key={c.handle}>
                 <td>
-                  <a href={`https://www.instagram.com/${c.handle}/`} target="_blank" rel="noreferrer" className="font-medium hover:underline">
-                    @{c.handle}
-                  </a>
-                  <div className={`text-xs ${muted}`}>{c.fullName || ""}</div>
+                  <span className="flex items-center gap-2.5">
+                    <Initial name={c.fullName || c.handle} size={34} />
+                    <span>
+                      <a href={`https://www.instagram.com/${c.handle}/`} target="_blank" rel="noreferrer" className="block font-semibold hover:text-vtx">
+                        @{c.handle}
+                      </a>
+                      <span className={`text-xs ${muted}`}>{c.fullName || ""}</span>
+                    </span>
+                  </span>
                 </td>
                 <td className="tabular-nums">{c.followers ? Number(c.followers).toLocaleString() : "–"}</td>
-                <td className="text-xs">{(c.matched ?? []).slice(0, 6).map((h: string) => `#${h}`).join(" ")}</td>
+                <td>
+                  <span className="flex flex-wrap gap-1">
+                    {(c.matched ?? []).slice(0, 6).map((h: string) => (
+                      <span key={h} className={`${pill} bg-vt text-vtx`}>
+                        #{h}
+                      </span>
+                    ))}
+                  </span>
+                </td>
                 <td>
                   {live &&
                     (on ? (
-                      <span className={`text-xs ${muted}`}>On shortlist</span>
+                      <span className={`${pill} bg-okb text-ok`}>
+                        <Icon name="check" size={13} />
+                        On shortlist
+                      </span>
                     ) : (
                       <form action={mutate}>
                         <Op op="creator.add" back={back} id={id} />
                         <input type="hidden" name="handle" value={c.handle} />
-                        <button className={smallButton}>Add</button>
+                        <button className={smallButton}>
+                          <Icon name="plus" size={15} />
+                          Add
+                        </button>
                       </form>
                     ))}
                 </td>
