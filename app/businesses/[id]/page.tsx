@@ -516,7 +516,29 @@ function Proposals({ d, back, live }: { d: Detail; back: string; live: boolean }
                   </span>
                 )}
               </div>
-              {p.notes && <p className="mt-1 whitespace-pre-wrap">{p.notes}</p>}
+              {live && !p.deletedAt ? (
+                <div className="mt-2 grid gap-2">
+                  <form action={mutate} className="grid gap-1.5">
+                    <Op op="proposal.update" back={back} proposalId={String(p._id)} />
+                    <textarea
+                      name="notes"
+                      defaultValue={p.notes}
+                      rows={p.notes ? 8 : 3}
+                      placeholder="Write or paste your own script, or draft one with AI…"
+                      className={textarea}
+                    />
+                    <button className={smallButton}>Save script</button>
+                  </form>
+                  <form action={mutate}>
+                    <Op op="proposal.draft_script" back={back} proposalId={String(p._id)} />
+                    <SubmitButton pending="Drafting…" className={smallButton}>
+                      {p.notes ? "Re-draft with AI" : "Draft script with AI"}
+                    </SubmitButton>
+                  </form>
+                </div>
+              ) : (
+                p.notes && <p className="mt-1 whitespace-pre-wrap">{p.notes}</p>
+              )}
               <p className={`mt-1 text-xs ${muted}`}>
                 Creators: {p.creatorRequestIds.length ? p.creatorRequestIds.map((c) => `@${handle.get(String(c)) ?? "?"}`).join(", ") : "none"}
               </p>
@@ -554,13 +576,64 @@ function Proposals({ d, back, live }: { d: Detail; back: string; live: boolean }
   );
 }
 
+function RecommendedCreators({ d, back, live, id, shortlisted }: { d: Detail; back: string; live: boolean; id: string; shortlisted: Set<string> }) {
+  const rec = d.recommendations;
+  const items = rec.items as Doc[];
+  return (
+    <Section
+      title={`Recommended creators from Veel${items.length ? ` (${items.length})` : ""}`}
+      note={
+        rec.keywords.length
+          ? `Matched to this niche — ${rec.keywords.slice(0, 8).join(", ")} — against Veel's creator pool by their most-used hashtags.`
+          : "Extract the brand toolkit on the Overview tab to set a niche, then matching creators from Veel appear here."
+      }
+    >
+      {items.length === 0 ? (
+        <p className={`text-sm ${muted}`}>{rec.keywords.length ? "No creators in the Veel pool match this niche yet." : "No niche set yet."}</p>
+      ) : (
+        <Table head={["Creator", "Followers", "Matched hashtags", ""]} minWidth={640}>
+          {items.map((c) => {
+            const on = shortlisted.has(c.handle);
+            return (
+              <tr key={c.handle}>
+                <td>
+                  <a href={`https://www.instagram.com/${c.handle}/`} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                    @{c.handle}
+                  </a>
+                  <div className={`text-xs ${muted}`}>{c.fullName || ""}</div>
+                </td>
+                <td className="tabular-nums">{c.followers ? Number(c.followers).toLocaleString() : "–"}</td>
+                <td className="text-xs">{(c.matched ?? []).slice(0, 6).map((h: string) => `#${h}`).join(" ")}</td>
+                <td>
+                  {live &&
+                    (on ? (
+                      <span className={`text-xs ${muted}`}>On shortlist</span>
+                    ) : (
+                      <form action={mutate}>
+                        <Op op="creator.add" back={back} id={id} />
+                        <input type="hidden" name="handle" value={c.handle} />
+                        <button className={smallButton}>Add</button>
+                      </form>
+                    ))}
+                </td>
+              </tr>
+            );
+          })}
+        </Table>
+      )}
+    </Section>
+  );
+}
+
 function Creators({ d, back, live }: { d: Detail; back: string; live: boolean }) {
   const b = d.business as Doc;
   const id = String(b._id);
   const outreachBy = Map.groupBy(d.outreach, (o) => String(o.creatorRequestId));
   const pending = d.creators.filter((c) => !c.deletedAt && c.status === "requested").length;
+  const shortlisted = new Set(d.creators.filter((c) => !c.deletedAt).map((c) => c.handle));
   return (
     <>
+      <RecommendedCreators d={d} back={back} live={live} id={id} shortlisted={shortlisted} />
       <Section
         title={`Shortlist (${d.creators.filter((c) => !c.deletedAt).length})`}
         note="Add creators from the Outcomes tab. Send the ones at Requested to the data team, then track each one."

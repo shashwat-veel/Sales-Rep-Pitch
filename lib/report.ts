@@ -6,13 +6,13 @@ import { connectDb } from "./mongo";
 
 const MAX_CREATORS = 15; // each one is a Business Discovery call
 
-/** "Already on Veel?" — match handles against the Zeus creator replica (zeus_creators). Optional: never fails the report. */
+/** "Already on Veel?" — match handles against the Cerberus soft-creator replica (cerberus_creators). Optional: never fails the report. */
 async function markOnVeel(creators: { handle: string; onVeel: boolean }[]) {
   if (creators.length === 0) return;
   try {
     await connectDb();
     const found = await mongoose.connection
-      .collection("zeus_creators")
+      .collection("cerberus_creators")
       .find({ handle: { $in: creators.map((c) => c.handle) } }, { projection: { handle: 1 } })
       .toArray();
     const onVeel = new Set(found.map((d) => d.handle));
