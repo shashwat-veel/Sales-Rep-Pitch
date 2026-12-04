@@ -25,7 +25,7 @@ async function Members({ searchParams }: { searchParams: PageProps<"/admin/membe
   return (
     <div className="mt-6 grid gap-8">
       <Flash error={sp.error} />
-      <form action={mutate} className="grid gap-3 rounded-3xl border border-line bg-card p-4 sm:grid-cols-[1fr_1fr_1fr_auto_auto] sm:items-end">
+      <form action={mutate} className="grid gap-3 rounded-[20px] border border-line bg-card p-4 shadow-sh sm:grid-cols-[1fr_1fr_1fr_auto_auto] sm:items-end">
         <Op op="user.create" back={BACK} />
         <label className={label}>
           Name

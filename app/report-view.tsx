@@ -16,7 +16,7 @@ export function ReportView({ r, brand, competitors, businessId, shortlisted }: {
   return (
     <div className="grid gap-6">
       {r.failed.length > 0 && (
-        <ul className="grid gap-1 rounded-2xl border border-w/40 bg-wb p-3 text-sm text-w">
+        <ul className="grid gap-1 rounded-[14px] border border-w/35 bg-wb px-3.5 py-3 text-[13px] text-ink">
           {r.failed.map((f) => (
             <li key={f.handle}>
               <b>@{f.handle}:</b> {f.error}
@@ -76,10 +76,10 @@ export function ReportView({ r, brand, competitors, businessId, shortlisted }: {
 
 export function Section({ title, note, action, children }: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-3xl border border-line bg-card p-5 sm:p-6">
+    <section className="rounded-[20px] border border-line bg-card p-6 shadow-sh">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
+          <h2 className="text-lg font-semibold">{title}</h2>
           {note && <p className="mt-1 max-w-3xl text-sm text-muted">{note}</p>}
         </div>
         {action}
@@ -105,7 +105,7 @@ function AccountCard({ a, isBrand }: { a: Analysis; isBrand: boolean }) {
     ["Posts / week", a.postsPerWeek == null ? "–" : a.postsPerWeek.toFixed(1)],
   ];
   return (
-    <div className={`rounded-2xl border p-4 ${isBrand ? "border-v bg-vt2 ring-1 ring-v" : "border-line"}`}>
+    <div className={`rounded-2xl border p-4 ${isBrand ? "border-[1.5px] border-v bg-linear-to-b from-vt to-card" : "border-line"}`}>
       <div className="flex items-center gap-3">
         <Avatar src={a.avatar} size={44} />
         <div className="min-w-0">
@@ -135,7 +135,7 @@ function FormatMatrix({ accounts, brand }: { accounts: Analysis[]; brand: string
   return (
     <div className="overflow-x-auto rounded-2xl border border-line">
       <table className="w-full text-sm">
-        <thead className="bg-vt2 text-left text-xs text-muted">
+        <thead className="bg-sunk text-left text-xs text-muted">
           <tr>
             <th className="px-3 py-2 font-medium">Format</th>
             {accounts.map((a) => (
@@ -229,7 +229,7 @@ function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand:
   return (
     <div className="overflow-x-auto rounded-2xl border border-line">
       <table className="w-full min-w-[760px] text-sm">
-        <thead className="bg-vt2 text-left text-xs text-muted">
+        <thead className="bg-sunk text-left text-xs text-muted">
           <tr>
             {["Account", "Tagged by", "Paid tags", "Followers", "Eng. rate", "Shared hashtags", ...(businessId ? ["Shortlist"] : [])].map((h) => (
               <th key={h} className="px-3 py-2 font-medium">
