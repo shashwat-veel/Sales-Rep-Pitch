@@ -1,6 +1,9 @@
 import Link from "next/link";
 import { currentActor } from "@/lib/session";
 import { logout } from "./actions";
+import { Logo } from "./logo";
+import { NavLinks } from "./nav-links";
+import { smallButton } from "./ui";
 
 /** Signed-in user, admin links for the super admin, sign out. Renders nothing when signed out. */
 export async function UserBar() {
@@ -8,22 +11,32 @@ export async function UserBar() {
   if (!user) return null;
   const links: [string, string][] = [["/businesses", "Businesses"]];
   if (user.role === "super_admin") links.push(["/admin", "Dashboard"], ["/admin/members", "Members"], ["/admin/activity", "Activity"]);
+  const initials = user.name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .join("")
+    .slice(0, 2)
+    .toUpperCase();
   return (
-    <nav className="border-b border-zinc-200 dark:border-zinc-800">
-      <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center gap-4 px-4 py-2 text-sm sm:px-6">
-        {links.map(([href, text]) => (
-          <Link key={href} href={href} className="font-medium hover:underline">
-            {text}
-          </Link>
-        ))}
-        <span className="ml-auto text-zinc-500">
-          {user.name}
-          {user.role === "super_admin" ? " · Super admin" : ""}
+    <header className="sticky top-0 z-20 border-b border-line bg-card">
+      <div className="mx-auto flex min-h-16 w-full max-w-7xl flex-wrap items-center gap-5 px-4 py-2 sm:px-8">
+        <Link href="/businesses" aria-label="Home">
+          <Logo />
+        </Link>
+        <NavLinks links={links} />
+        <span className="ml-auto flex items-center gap-3 text-sm">
+          <span className="text-right leading-tight max-sm:hidden">
+            <span className="block font-medium">{user.name}</span>
+            <span className="text-xs text-muted">{user.role === "super_admin" ? "Super admin" : "Member"}</span>
+          </span>
+          <span className="flex size-9 items-center justify-center rounded-full bg-vt text-xs font-semibold text-vtx" aria-hidden="true">
+            {initials}
+          </span>
+          <form action={logout}>
+            <button className={smallButton}>Sign out</button>
+          </form>
         </span>
-        <form action={logout}>
-          <button className="rounded border border-zinc-300 px-2 py-1 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">Sign out</button>
-        </form>
       </div>
-    </nav>
+    </header>
   );
 }
