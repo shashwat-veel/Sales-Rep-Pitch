@@ -1,76 +1,15 @@
-import Form from "next/form";
 import Image from "next/image";
-import { Suspense } from "react";
-import { parseHandles, type Analysis } from "@/lib/analyze";
-import { buildReport, type Report } from "@/lib/report";
-
-type SearchParams = PageProps<"/">["searchParams"];
+import type { Analysis } from "@/lib/analyze";
+import type { Report } from "@/lib/report";
+import { mutate } from "./actions";
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const pct = (x: number | null) => (x == null ? "–" : `${(x * 100).toFixed(2)}%`);
 const lift = (x: number) => `${x.toFixed(1)}×`;
 const ig = (h: string) => `https://www.instagram.com/${h}/`;
 
-export default function Page({ searchParams }: PageProps<"/">) {
-  return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-      <header className="mb-6">
-        <h1 className="text-3xl font-semibold tracking-tight">Prospect report</h1>
-        <p className="mt-1 text-zinc-600 dark:text-zinc-400">
-          What works on Instagram for a business and its competitors, and which creators they tag.
-        </p>
-      </header>
-      <Suspense fallback={<SearchForm />}>
-        <Content searchParams={searchParams} />
-      </Suspense>
-    </main>
-  );
-}
-
-async function Content({ searchParams }: { searchParams: SearchParams }) {
-  const sp = await searchParams;
-  const first = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v);
-  const [brand] = parseHandles(first(sp.brand));
-  const competitors = parseHandles(first(sp.competitors)).filter((h) => h !== brand).slice(0, 3);
-
-  return (
-    <>
-      <SearchForm brand={brand} competitors={competitors.join(", ")} />
-      {brand ? (
-        <Suspense key={[brand, ...competitors].join()} fallback={<Skeleton />}>
-          <ReportView brand={brand} competitors={competitors} />
-        </Suspense>
-      ) : (
-        <p className="mt-10 text-zinc-500">
-          Enter the business&apos;s Instagram handle and up to three competitors. Only business and creator accounts can be read.
-        </p>
-      )}
-    </>
-  );
-}
-
-function SearchForm({ brand = "", competitors = "" }: { brand?: string; competitors?: string }) {
-  const input =
-    "h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base outline-none focus:border-zinc-900 focus:ring-2 focus:ring-zinc-900/10 dark:border-zinc-700 dark:bg-zinc-900 dark:focus:border-zinc-100";
-  return (
-    <Form action="/" className="grid gap-3 rounded-lg border border-zinc-200 p-4 sm:grid-cols-[1fr_2fr_auto] sm:items-end dark:border-zinc-800">
-      <label className="grid gap-1 text-sm font-medium">
-        Business handle
-        <input name="brand" defaultValue={brand} placeholder="brandname" required className={input} />
-      </label>
-      <label className="grid gap-1 text-sm font-medium">
-        Competitors (up to 3)
-        <input name="competitors" defaultValue={competitors} placeholder="rival1, rival2, rival3" className={input} />
-      </label>
-      <button className="h-11 rounded-md bg-zinc-900 px-5 font-medium text-white hover:bg-zinc-700 dark:bg-zinc-100 dark:text-zinc-900 dark:hover:bg-zinc-300">
-        Analyse
-      </button>
-    </Form>
-  );
-}
-
-async function ReportView({ brand, competitors }: { brand: string; competitors: string[] }) {
-  const r = await buildReport(brand, competitors);
+/** The saved analysis of one run. With `businessId`, each tagged creator gets an "Add to shortlist" button. */
+export function ReportView({ r, brand, competitors, businessId, shortlisted }: { r: Report; brand: string; competitors: string[]; businessId?: string; shortlisted?: Set<string> }) {
   const accounts = [r.brand, ...r.competitors].filter((a): a is Analysis => a !== null);
   const csvHref = `/api/creators?${new URLSearchParams({ brand, competitors: competitors.join(",") })}`;
 
@@ -117,7 +56,7 @@ async function ReportView({ brand, competitors }: { brand: string; competitors: 
 
       <Section
         title={`Creators they tag (${r.creators.length})`}
-        note="Accounts tagged in the business's and competitors' captions. Tags can include other brands, so check before outreach. Not yet checked against Veel."
+        note="Accounts tagged in the business's and competitors' captions. Tags can include other brands, so check before outreach. Not yet checked against Veel. Add the ones you want to the shortlist."
         action={
           r.creators.length > 0 && (
             <a
@@ -129,13 +68,13 @@ async function ReportView({ brand, competitors }: { brand: string; competitors: 
           )
         }
       >
-        <CreatorTable r={r} brand={brand} />
+        <CreatorTable r={r} brand={brand} businessId={businessId} shortlisted={shortlisted} />
       </Section>
     </div>
   );
 }
 
-function Section({ title, note, action, children }: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
+export function Section({ title, note, action, children }: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
     <section>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
@@ -285,14 +224,14 @@ function HashtagGap({ r }: { r: Report }) {
   );
 }
 
-function CreatorTable({ r, brand }: { r: Report; brand: string }) {
+function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand: string; businessId?: string; shortlisted?: Set<string> }) {
   if (r.creators.length === 0) return <p className="text-sm text-zinc-500">No tagged accounts found in recent captions.</p>;
   return (
     <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
       <table className="w-full min-w-[760px] text-sm">
         <thead className="bg-zinc-50 text-left text-zinc-500 dark:bg-zinc-900">
           <tr>
-            {["Account", "Tagged by", "Paid tags", "Followers", "Eng. rate", "Shared hashtags"].map((h) => (
+            {["Account", "Tagged by", "Paid tags", "Followers", "Eng. rate", "Shared hashtags", ...(businessId ? ["Shortlist"] : [])].map((h) => (
               <th key={h} className="px-3 py-2 font-medium">
                 {h}
               </th>
@@ -333,24 +272,25 @@ function CreatorTable({ r, brand }: { r: Report; brand: string }) {
               <td className="px-3 py-2 text-xs text-zinc-600 dark:text-zinc-400">
                 {c.profile?.sharedHashtags.length ? c.profile.sharedHashtags.slice(0, 5).map((t) => `#${t}`).join(" ") : "–"}
               </td>
+              {businessId && (
+                <td className="px-3 py-2">
+                  {shortlisted?.has(c.handle) ? (
+                    <span className="text-xs text-emerald-700 dark:text-emerald-400">On shortlist</span>
+                  ) : (
+                    <form action={mutate}>
+                      <input type="hidden" name="op" value="creator.add" />
+                      <input type="hidden" name="id" value={businessId} />
+                      <input type="hidden" name="handle" value={c.handle} />
+                      <input type="hidden" name="back" value={`/businesses/${businessId}?tab=outcomes`} />
+                      <button className="rounded border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">Add</button>
+                    </form>
+                  )}
+                </td>
+              )}
             </tr>
           ))}
         </tbody>
       </table>
-    </div>
-  );
-}
-
-function Skeleton() {
-  return (
-    <div className="mt-8 grid animate-pulse gap-4" aria-label="Loading report">
-      <div className="h-6 w-56 rounded bg-zinc-200 dark:bg-zinc-800" />
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="h-44 rounded-lg bg-zinc-100 dark:bg-zinc-900" />
-        ))}
-      </div>
-      <div className="h-40 rounded-lg bg-zinc-100 dark:bg-zinc-900" />
     </div>
   );
 }
