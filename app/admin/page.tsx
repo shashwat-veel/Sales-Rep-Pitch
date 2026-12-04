@@ -3,15 +3,14 @@ import { Suspense } from "react";
 import { PIPELINE } from "@/lib/pipeline";
 import { dashboard } from "@/lib/services";
 import { pageAdmin } from "@/lib/session";
-import { muted, Table } from "../ui";
+import { Kpi, muted, page, PageHead, Table } from "../ui";
 
 export const metadata = { title: "Dashboard · Prospect report" };
 
 export default function AdminDashboard() {
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-      <h1 className="text-3xl font-semibold tracking-tight">Dashboard</h1>
-      <p className="mt-1 text-zinc-600 dark:text-zinc-400">Live businesses per member and status, creators confirmed and proposals sent.</p>
+    <main className={page}>
+      <PageHead title="Dashboard" sub="Live businesses per member and status, creators confirmed and proposals sent." />
       <Suspense fallback={<p className={`mt-8 ${muted}`}>Loading…</p>}>
         <Counts />
       </Suspense>
@@ -22,7 +21,13 @@ export default function AdminDashboard() {
 async function Counts() {
   const { rows, totals } = await dashboard(await pageAdmin());
   return (
-    <div className="mt-6">
+    <div className="mt-6 grid gap-6">
+      <section className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4">
+        <Kpi label="Live businesses" value={rows.reduce((t, r) => t + r.businesses, 0)} hint={`across ${rows.length} accounts`} />
+        <Kpi label="Won" value={totals.won ?? 0} tone="ok" hint={`${totals.lost ?? 0} lost · ${totals.on_hold ?? 0} on hold`} />
+        <Kpi label="Proposals sent" value={rows.reduce((t, r) => t + r.proposalsSent, 0)} />
+        <Kpi label="Creators confirmed" value={rows.reduce((t, r) => t + r.creatorsConfirmed, 0)} tone="ok" />
+      </section>
       <Table head={["Member", "Businesses", ...PIPELINE.map((s) => s.label), "Creators confirmed", "Proposals sent"]} minWidth={1100}>
         {rows.map((r) => (
           <tr key={String(r.user._id)}>

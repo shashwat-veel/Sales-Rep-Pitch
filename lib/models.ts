@@ -76,7 +76,7 @@ export const Business = model(
  * kind: brand_profile | what_works | competitor (subject = handle) | creator_suggestions | report.
  * run: the analysis run that produced it (null for a manual brand-profile edit).
  */
-export const OUTCOME_KINDS = ["brand_profile", "what_works", "competitor", "creator_suggestions", "report"] as const;
+export const OUTCOME_KINDS = ["brand_profile", "what_works", "competitor", "creator_suggestions", "report", "pitch_summary"] as const;
 export const AnalysisOutcome = model(
   "AnalysisOutcome",
   new Schema(

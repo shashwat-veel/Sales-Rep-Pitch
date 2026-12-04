@@ -58,7 +58,7 @@ Shared dev/qa databases are VPN-only and **read-only** for this kind of work.
 
 1. "Already on Veel?" check for each tagged handle. Match against Cerberus soft creators / third-party profiles by
    platform + handle; decide between a read-only query and a new Cerberus endpoint.
-2. LLM post classifier + written pitch summary (Selena already uses OpenAI; pick the provider with the team).
+2. LLM post classifier (the written pitch summary is done: `lib/pitch.ts`, Gemini). Selena uses OpenAI; agree one provider with the team.
 3. Website crawl for products/niche (reuse Selena's extractor rather than rewriting it).
 4. Outreach status per creator (requested → with data team → imported → contacted → interested → confirmed).
 5. Before it leaves the internal network: login rate limiting, password reset, HTTPS.
