@@ -4,6 +4,7 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requestMeta, SESSION_COOKIE } from "@/lib/api";
 import { connectDb } from "@/lib/mongo";
+import { generatePitch, pitchFacts } from "@/lib/pitch";
 import { HttpError, type Actor } from "@/lib/rbac";
 import { buildReport } from "@/lib/report";
 import * as s from "@/lib/services";
@@ -32,6 +33,7 @@ const OPS: Record<string, (a: Actor | null, f: Fields) => Promise<unknown>> = {
   "user.create": (a, f) => s.createUser(a, f),
   "user.update": (a, f) => s.updateUser(a, f.userId, f),
   "analysis.run": (a, f) => runAnalysis(a, f.id),
+  "pitch.write": (a, f) => writePitch(a, f.id, f.run),
 };
 
 function fields(form: FormData): Fields {
@@ -60,6 +62,13 @@ async function attempt(back: string, fn: () => Promise<unknown>) {
 async function runAnalysis(actor: Actor | null, id: unknown) {
   const { business } = await s.businessDetail(actor, id);
   await s.saveAnalysis(actor, id, await buildReport(business.brand, business.competitors));
+}
+
+/** Talking points for one saved run (the latest when run is empty), written by Gemini. */
+async function writePitch(actor: Actor | null, id: unknown, run: unknown) {
+  const o = await s.getOutcomes(actor, id, { run });
+  if (!o.run) throw new HttpError(400, "Run an analysis first");
+  await s.savePitch(actor, id, o.run, await generatePitch(pitchFacts(s.reportFromOutcomes(o.analysis))));
 }
 
 export async function mutate(form: FormData) {

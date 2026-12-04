@@ -14,9 +14,9 @@ export function ReportView({ r, brand, competitors, businessId, shortlisted }: {
   const csvHref = `/api/creators?${new URLSearchParams({ brand, competitors: competitors.join(",") })}`;
 
   return (
-    <div className="mt-8 grid gap-10">
+    <div className="grid gap-6">
       {r.failed.length > 0 && (
-        <ul className="grid gap-1 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950 dark:text-amber-200">
+        <ul className="grid gap-1 rounded-2xl border border-w/40 bg-wb p-3 text-sm text-w">
           {r.failed.map((f) => (
             <li key={f.handle}>
               <b>@{f.handle}:</b> {f.error}
@@ -61,7 +61,7 @@ export function ReportView({ r, brand, competitors, businessId, shortlisted }: {
           r.creators.length > 0 && (
             <a
               href={csvHref}
-              className="rounded-md border border-zinc-300 px-3 py-2 text-sm font-medium hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+              className="inline-flex h-9 items-center whitespace-nowrap rounded-full border border-line bg-card px-4 text-sm font-medium hover:border-v"
             >
               Download request list (CSV)
             </a>
@@ -76,11 +76,11 @@ export function ReportView({ r, brand, competitors, businessId, shortlisted }: {
 
 export function Section({ title, note, action, children }: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section>
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
+    <section className="rounded-3xl border border-line bg-card p-5 sm:p-6">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-xl font-semibold tracking-tight">{title}</h2>
-          {note && <p className="mt-1 max-w-3xl text-sm text-zinc-500">{note}</p>}
+          {note && <p className="mt-1 max-w-3xl text-sm text-muted">{note}</p>}
         </div>
         {action}
       </div>
@@ -91,9 +91,9 @@ export function Section({ title, note, action, children }: { title: string; note
 
 function Avatar({ src, size }: { src?: string; size: number }) {
   return src ? (
-    <Image src={src} alt="" width={size} height={size} className="shrink-0 rounded-full bg-zinc-200" />
+    <Image src={src} alt="" width={size} height={size} className="shrink-0 rounded-full bg-vt" />
   ) : (
-    <span style={{ width: size, height: size }} className="inline-block shrink-0 rounded-full bg-zinc-200 dark:bg-zinc-800" />
+    <span style={{ width: size, height: size }} className="inline-block shrink-0 rounded-full bg-vt" />
   );
 }
 
@@ -105,25 +105,25 @@ function AccountCard({ a, isBrand }: { a: Analysis; isBrand: boolean }) {
     ["Posts / week", a.postsPerWeek == null ? "–" : a.postsPerWeek.toFixed(1)],
   ];
   return (
-    <div className={`rounded-lg border p-4 ${isBrand ? "border-emerald-500 ring-1 ring-emerald-500" : "border-zinc-200 dark:border-zinc-800"}`}>
+    <div className={`rounded-2xl border p-4 ${isBrand ? "border-v bg-vt2 ring-1 ring-v" : "border-line"}`}>
       <div className="flex items-center gap-3">
         <Avatar src={a.avatar} size={44} />
         <div className="min-w-0">
           <a href={ig(a.username)} target="_blank" rel="noreferrer" className="block truncate font-semibold hover:underline">
             @{a.username}
           </a>
-          <span className="text-xs text-zinc-500">{isBrand ? "Business" : "Competitor"}</span>
+          <span className={`text-xs font-medium ${isBrand ? "text-vtx" : "text-muted"}`}>{isBrand ? "Business" : "Competitor"}</span>
         </div>
       </div>
       <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-2">
         {stats.map(([k, v]) => (
           <div key={k}>
-            <dt className="text-xs text-zinc-500">{k}</dt>
+            <dt className="text-xs text-muted">{k}</dt>
             <dd className="text-lg font-semibold tabular-nums">{v}</dd>
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-xs text-zinc-500">
+      <p className="mt-3 text-xs text-muted">
         {a.aboveNormal.length} of {a.postsAnalysed} recent posts above normal
       </p>
     </div>
@@ -133,13 +133,13 @@ function AccountCard({ a, isBrand }: { a: Analysis; isBrand: boolean }) {
 function FormatMatrix({ accounts, brand }: { accounts: Analysis[]; brand: string }) {
   const formats = [...new Set(accounts.flatMap((a) => a.formats.map((f) => f.name)))];
   return (
-    <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+    <div className="overflow-x-auto rounded-2xl border border-line">
       <table className="w-full text-sm">
-        <thead className="bg-zinc-50 text-left text-zinc-500 dark:bg-zinc-900">
+        <thead className="bg-vt2 text-left text-xs text-muted">
           <tr>
             <th className="px-3 py-2 font-medium">Format</th>
             {accounts.map((a) => (
-              <th key={a.username} className={`px-3 py-2 font-medium ${a.username === brand ? "text-emerald-700 dark:text-emerald-400" : ""}`}>
+              <th key={a.username} className={`px-3 py-2 font-medium ${a.username === brand ? "text-ok" : ""}`}>
                 @{a.username}
               </th>
             ))}
@@ -147,7 +147,7 @@ function FormatMatrix({ accounts, brand }: { accounts: Analysis[]; brand: string
         </thead>
         <tbody>
           {formats.map((name) => (
-            <tr key={name} className="border-t border-zinc-200 dark:border-zinc-800">
+            <tr key={name} className="border-t border-line">
               <td className="px-3 py-2 font-medium">{name}</td>
               {accounts.map((a) => {
                 const f = a.formats.find((x) => x.name === name);
@@ -156,13 +156,13 @@ function FormatMatrix({ accounts, brand }: { accounts: Analysis[]; brand: string
                   <td key={a.username} className="px-3 py-2 tabular-nums">
                     {f ? (
                       <>
-                        <span className={best ? "font-semibold text-emerald-700 dark:text-emerald-400" : f.lift < 1 ? "text-zinc-500" : ""}>
+                        <span className={best ? "font-semibold text-ok" : f.lift < 1 ? "text-muted" : ""}>
                           {lift(f.lift)}
                         </span>
-                        <span className="ml-1 text-xs text-zinc-500">({f.posts} posts)</span>
+                        <span className="ml-1 text-xs text-muted">({f.posts} posts)</span>
                       </>
                     ) : (
-                      <span className="text-zinc-400">not used</span>
+                      <span className="text-muted">not used</span>
                     )}
                   </td>
                 );
@@ -181,23 +181,23 @@ function TopPosts({ a }: { a: Analysis }) {
     <div>
       <h3 className="mb-2 font-semibold">@{a.username}</h3>
       {posts.length === 0 ? (
-        <p className="text-sm text-zinc-500">No post stands out; engagement is even across recent posts.</p>
+        <p className="text-sm text-muted">No post stands out; engagement is even across recent posts.</p>
       ) : (
         <ol className="grid gap-2">
           {posts.map((p, i) => (
-            <li key={p.permalink ?? i} className="rounded-md border border-zinc-200 p-3 dark:border-zinc-800">
+            <li key={p.permalink ?? i} className="rounded-2xl border border-line bg-card p-3">
               <div className="flex flex-wrap items-center gap-2 text-sm">
-                <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-medium dark:bg-zinc-800">{p.format}</span>
-                <span className="font-semibold tabular-nums text-emerald-700 dark:text-emerald-400">{lift(p.lift)} average</span>
-                <span className="tabular-nums text-zinc-500">{compact.format(p.interactions)} interactions</span>
-                {p.paid && <span className="text-xs text-zinc-500">paid tag</span>}
+                <span className="rounded-full bg-vt px-2.5 py-0.5 text-xs font-medium text-vtx">{p.format}</span>
+                <span className="font-semibold tabular-nums text-ok">{lift(p.lift)} average</span>
+                <span className="tabular-nums text-muted">{compact.format(p.interactions)} interactions</span>
+                {p.paid && <span className="text-xs text-muted">paid tag</span>}
                 {p.permalink && (
                   <a href={p.permalink} target="_blank" rel="noreferrer" className="ml-auto text-xs underline">
                     Open post
                   </a>
                 )}
               </div>
-              {p.caption && <p className="mt-1 line-clamp-2 text-sm text-zinc-600 dark:text-zinc-400">{p.caption}</p>}
+              {p.caption && <p className="mt-1 line-clamp-2 text-sm text-muted">{p.caption}</p>}
             </li>
           ))}
         </ol>
@@ -215,7 +215,7 @@ function HashtagGap({ r }: { r: Report }) {
     <Section title="Hashtags competitors use that the business doesn't" note="From each account's 15 most-used hashtags.">
       <div className="flex flex-wrap gap-2">
         {gap.map((t) => (
-          <span key={t} className="rounded-full border border-zinc-300 px-2.5 py-1 text-sm dark:border-zinc-700">
+          <span key={t} className="rounded-full bg-vt px-3 py-1 text-sm text-vtx">
             #{t}
           </span>
         ))}
@@ -225,11 +225,11 @@ function HashtagGap({ r }: { r: Report }) {
 }
 
 function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand: string; businessId?: string; shortlisted?: Set<string> }) {
-  if (r.creators.length === 0) return <p className="text-sm text-zinc-500">No tagged accounts found in recent captions.</p>;
+  if (r.creators.length === 0) return <p className="text-sm text-muted">No tagged accounts found in recent captions.</p>;
   return (
-    <div className="overflow-x-auto rounded-lg border border-zinc-200 dark:border-zinc-800">
+    <div className="overflow-x-auto rounded-2xl border border-line">
       <table className="w-full min-w-[760px] text-sm">
-        <thead className="bg-zinc-50 text-left text-zinc-500 dark:bg-zinc-900">
+        <thead className="bg-vt2 text-left text-xs text-muted">
           <tr>
             {["Account", "Tagged by", "Paid tags", "Followers", "Eng. rate", "Shared hashtags", ...(businessId ? ["Shortlist"] : [])].map((h) => (
               <th key={h} className="px-3 py-2 font-medium">
@@ -240,7 +240,7 @@ function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand:
         </thead>
         <tbody>
           {r.creators.map((c) => (
-            <tr key={c.handle} className="border-t border-zinc-200 align-top dark:border-zinc-800">
+            <tr key={c.handle} className="border-t border-line align-top">
               <td className="px-3 py-2">
                 <div className="flex items-center gap-2">
                   <Avatar src={c.profile?.avatar} size={32} />
@@ -248,7 +248,7 @@ function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand:
                     <a href={ig(c.handle)} target="_blank" rel="noreferrer" className="font-medium hover:underline">
                       @{c.handle}
                     </a>
-                    <div className="truncate text-xs text-zinc-500">{c.profile ? c.profile.name : "Personal, private or not found"}</div>
+                    <div className="truncate text-xs text-muted">{c.profile ? c.profile.name : "Personal, private or not found"}</div>
                   </div>
                 </div>
               </td>
@@ -258,7 +258,7 @@ function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand:
                     <span
                       key={m}
                       className={`rounded px-1.5 py-0.5 text-xs ${
-                        m === brand ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-zinc-100 dark:bg-zinc-800"
+                        m === brand ? "bg-okb text-ok" : "bg-vt"
                       }`}
                     >
                       @{m}
@@ -269,20 +269,20 @@ function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand:
               <td className="px-3 py-2 tabular-nums">{c.paid || "–"}</td>
               <td className="px-3 py-2 tabular-nums">{c.profile ? compact.format(c.profile.followers) : "–"}</td>
               <td className="px-3 py-2 tabular-nums">{c.profile ? pct(c.profile.engagementRate) : "–"}</td>
-              <td className="px-3 py-2 text-xs text-zinc-600 dark:text-zinc-400">
+              <td className="px-3 py-2 text-xs text-muted">
                 {c.profile?.sharedHashtags.length ? c.profile.sharedHashtags.slice(0, 5).map((t) => `#${t}`).join(" ") : "–"}
               </td>
               {businessId && (
                 <td className="px-3 py-2">
                   {shortlisted?.has(c.handle) ? (
-                    <span className="text-xs text-emerald-700 dark:text-emerald-400">On shortlist</span>
+                    <span className="text-xs text-ok">On shortlist</span>
                   ) : (
                     <form action={mutate}>
                       <input type="hidden" name="op" value="creator.add" />
                       <input type="hidden" name="id" value={businessId} />
                       <input type="hidden" name="handle" value={c.handle} />
                       <input type="hidden" name="back" value={`/businesses/${businessId}?tab=outcomes`} />
-                      <button className="rounded border border-zinc-300 px-2 py-1 text-xs hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800">Add</button>
+                      <button className="inline-flex h-8 items-center rounded-full bg-v px-3 text-xs font-medium text-white hover:bg-vh">Add</button>
                     </form>
                   )}
                 </td>

@@ -1,26 +1,60 @@
 @import "tailwindcss";
 
+/* Veel look: lavender ground, violet accent, Poppins. Light and dark through light-dark(). */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  color-scheme: light dark;
+  --bg: light-dark(#f8f8ff, #0e0b1f);
+  --card: light-dark(#ffffff, #17132e);
+  --line: light-dark(#e4e4fd, #2c2650);
+  --ink: light-dark(#171717, #f2f0ff);
+  --muted: light-dark(#5f5f6e, #a9a4c7);
+  --v: #4119f4;
+  --vh: #3412d0;
+  --vt: light-dark(#eeeefb, #251d52);
+  --vt2: light-dark(#f5f2ff, #1d1744);
+  --vtx: light-dark(#2e14b8, #c9beff);
+  --okb: light-dark(#dcfce7, #0f2e1c);
+  --ok: light-dark(#166534, #86efac);
+  --wb: light-dark(#fff1e6, #2e1a0b);
+  --w: light-dark(#9a3412, #fdba74);
+  --badb: light-dark(#ffdfe4, #3a1420);
+  --bad: light-dark(#9f1239, #fda4af);
+  --off: light-dark(#f3f3f6, #221e3a);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-bg: var(--bg);
+  --color-card: var(--card);
+  --color-line: var(--line);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-v: var(--v);
+  --color-vh: var(--vh);
+  --color-vt: var(--vt);
+  --color-vt2: var(--vt2);
+  --color-vtx: var(--vtx);
+  --color-okb: var(--okb);
+  --color-ok: var(--ok);
+  --color-wb: var(--wb);
+  --color-w: var(--w);
+  --color-badb: var(--badb);
+  --color-bad: var(--bad);
+  --color-off: var(--off);
+  --font-sans: var(--font-poppins);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
+  background: var(--bg);
+  color: var(--ink);
   font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+:focus-visible {
+  outline: 2px solid var(--v);
+  outline-offset: 2px;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  accent-color: var(--v);
 }

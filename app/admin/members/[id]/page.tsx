@@ -5,13 +5,13 @@ import { HttpError } from "@/lib/rbac";
 import { memberOverview } from "@/lib/services";
 import { pageAdmin } from "@/lib/session";
 import { Section } from "../../../report-view";
-import { ActivityList, fmtDate, fmtTime, muted, StatusBadge, Table } from "../../../ui";
+import { ActivityList, fmtDate, fmtTime, muted, page, smallButton, StatusBadge, Table } from "../../../ui";
 
 export const metadata = { title: "Member · Prospect report" };
 
 export default function MemberPage({ params }: PageProps<"/admin/members/[id]">) {
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
+    <main className={page}>
       <Suspense fallback={<p className={muted}>Loading…</p>}>
         <Member params={params} />
       </Suspense>
@@ -30,19 +30,19 @@ async function Member({ params }: { params: PageProps<"/admin/members/[id]">["pa
     throw e;
   }
   const brand = new Map(o.businesses.map((b) => [String(b._id), b.brand]));
-  const deleted = (d: unknown) => (d ? <span className="text-xs text-red-700"> · deleted {fmtDate(d as Date)}</span> : null);
+  const deleted = (d: unknown) => (d ? <span className="text-xs text-bad"> · deleted {fmtDate(d as Date)}</span> : null);
 
   return (
     <>
-      <Link href="/admin/members" className={`text-sm ${muted} hover:underline`}>
+      <Link href="/admin/members" className={smallButton}>
         ← Members
       </Link>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">{o.user.name}</h1>
+      <h1 className="mt-4 text-3xl font-semibold tracking-tight">{o.user.name}</h1>
       <p className={`mt-1 text-sm ${muted}`}>
         {o.user.email} · {o.user.role === "super_admin" ? "Super admin" : "Member"} · {o.user.status} · last sign-in {fmtTime(o.user.lastLoginAt)}
       </p>
 
-      <div className="mt-8 grid gap-10">
+      <div className="mt-8 grid gap-8">
         <Section title={`Businesses (${o.businesses.length})`} note="Deleted ones included.">
           <Table head={["Business", "Status", "Meetings", "Next follow-up", "Added", "Last updated"]}>
             {o.businesses.map((b) => (
