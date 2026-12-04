@@ -4,6 +4,8 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requestMeta, SESSION_COOKIE } from "@/lib/api";
 import { connectDb } from "@/lib/mongo";
+import { suggestCompetitors } from "@/lib/competitors";
+import { fetchAccount } from "@/lib/instagram";
 import { generatePitch, pitchFacts } from "@/lib/pitch";
 import { HttpError, type Actor } from "@/lib/rbac";
 import { buildReport } from "@/lib/report";
@@ -37,13 +39,14 @@ const OPS: Record<string, (a: Actor | null, f: Fields) => Promise<unknown>> = {
   "user.update": (a, f) => s.updateUser(a, f.userId, f),
   "analysis.run": (a, f) => runAnalysis(a, f.id),
   "pitch.write": (a, f) => writePitch(a, f.id, f.run),
+  "competitors.suggest": (a, f) => findCompetitors(a, f.id),
 };
 
 function fields(form: FormData): Fields {
   const f: Fields = {};
   for (const k of new Set(form.keys())) {
     if (k.startsWith("$ACTION")) continue;
-    f[k] = k === "creatorRequestIds" ? form.getAll(k).map(String) : String(form.get(k));
+    f[k] = k === "creatorRequestIds" || k === "competitors" ? form.getAll(k).map(String) : String(form.get(k));
   }
   return f;
 }
@@ -72,6 +75,16 @@ async function writePitch(actor: Actor | null, id: unknown, run: unknown) {
   const o = await s.getOutcomes(actor, id, { run });
   if (!o.run) throw new HttpError(400, "Run an analysis first");
   await s.savePitch(actor, id, o.run, await generatePitch(pitchFacts(s.reportFromOutcomes(o.analysis))));
+}
+
+/** Gemini proposes competitors from the niche; each is checked on Instagram. Saved as ideas; the rep confirms which to use. */
+async function findCompetitors(actor: Actor | null, id: unknown) {
+  const input = await s.competitorInputs(actor, id);
+  const lookup = async (handle: string) => {
+    const r = await fetchAccount(handle);
+    return r.ok ? { ok: true as const, name: r.account.name ?? "", followers: r.account.followers_count ?? 0 } : { ok: false as const, error: r.error };
+  };
+  await s.saveCompetitorIdeas(actor, id, await suggestCompetitors(input, lookup));
 }
 
 export async function mutate(form: FormData) {
