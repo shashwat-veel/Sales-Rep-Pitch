@@ -1,9 +1,17 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   cacheComponents: true,
+  // LAN access to `next dev` (dev only, no effect on builds)
+  allowedDevOrigins: ["192.168.30.254"],
   partialPrefetching: true,
+  images: {
+    // Instagram profile pictures
+    remotePatterns: [
+      { protocol: "https", hostname: "**.cdninstagram.com" },
+      { protocol: "https", hostname: "**.fbcdn.net" },
+    ],
+  },
   turbopack: {
     rules: {
       "*.css": {
