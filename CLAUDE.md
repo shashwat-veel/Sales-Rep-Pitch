@@ -61,7 +61,7 @@ Shared dev/qa databases are VPN-only and **read-only** for this kind of work.
 2. LLM post classifier + written pitch summary (Selena already uses OpenAI; pick the provider with the team).
 3. Website crawl for products/niche (reuse Selena's extractor rather than rewriting it).
 4. Outreach status per creator (requested → with data team → imported → contacted → interested → confirmed).
-5. Auth before it leaves the internal network.
+5. Before it leaves the internal network: login rate limiting, password reset, HTTPS.
 
 ## Conventions
 
@@ -69,3 +69,11 @@ Shared dev/qa databases are VPN-only and **read-only** for this kind of work.
 - Keep analysis in `lib/analyze.ts` pure and import-free so `npm test` (`node --test`) can load it directly; add a
   test there for any new logic.
 - Server Components by default; add client components only for real interactivity.
+- Data lives in MongoDB (Mongoose, `lib/models.ts`). Files under `lib/` that tests load use relative `.ts` imports and no
+  Next APIs, so `node --test` can run them; Next-only code goes in `lib/session.ts`, `app/` or Route Handlers.
+- RBAC: `super_admin` and `member`. Every read goes through `scope(actor)` / `getOwned` in `lib/rbac.ts` (members get
+  404 for others' records); every write is a service in `lib/services.ts` that calls `recordActivity` exactly once.
+  New UI writes go through the `OPS` allow-list in `app/actions.ts`; new API endpoints through `ROUTES` in `lib/api.ts`.
+  `proxy.ts` is only an optimistic redirect. Add a test in `lib/*.test.mjs` for any new endpoint (404 for other
+  members, one activity entry).
+- Saved outcomes are versioned in `analysis_outcomes`; never overwrite one, add a version.
