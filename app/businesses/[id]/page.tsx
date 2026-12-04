@@ -337,13 +337,14 @@ async function Outcomes({ me, d, back, live, run, pv }: { me: Actor; d: Detail; 
   );
 }
 
-/** Gemini's talking points for a run, with a button to write (or rewrite) them. Without `run`, uses the latest run. */
+/** Niche, products, audience, tone and colours pulled from the business website. */
 function BrandToolkit({ kit, id, back, live, hasWebsite }: { kit: Doc | null; id: string; back: string; live: boolean; hasWebsite: boolean }) {
   const k = kit?.data as Doc;
   const extract = live && hasWebsite && (
     <form action={mutate}>
       <Op op="brandkit.extract" back={back} id={id} />
       <SubmitButton pending="Reading site…" className={smallButton}>
+        <Icon name="spark" size={16} />
         {k ? "Re-extract from website" : "Extract from website"}
       </SubmitButton>
     </form>
@@ -355,7 +356,7 @@ function BrandToolkit({ kit, id, back, live, hasWebsite }: { kit: Doc | null; id
       action={extract}
     >
       {!k ? (
-        <p className={`text-sm ${muted}`}>Not extracted yet.</p>
+        <div className="rounded-[14px] border-[1.5px] border-dashed border-line2 p-4 text-center text-[13px] text-muted">Not extracted yet.</div>
       ) : (
         <div className="grid gap-5">
           <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
@@ -386,7 +387,7 @@ function BrandToolkit({ kit, id, back, live, hasWebsite }: { kit: Doc | null; id
             <div className="flex flex-wrap gap-3">
               {k.colors.map((c: { hex: string; role: string }) => (
                 <div key={c.hex + c.role} className="flex items-center gap-2">
-                  <span className="size-8 rounded-lg border border-line" style={{ backgroundColor: c.hex }} />
+                  <span className="size-8 rounded-lg border border-line2" style={{ backgroundColor: c.hex }} />
                   <div className="text-xs">
                     <div className="font-medium tabular-nums">{c.hex}</div>
                     <div className={muted}>{c.role}</div>
@@ -407,6 +408,7 @@ function BrandToolkit({ kit, id, back, live, hasWebsite }: { kit: Doc | null; id
   );
 }
 
+/** Gemini's talking points for a run, with a button to write (or rewrite) them. Without `run`, uses the latest run. */
 function PitchPanel({ pitch, id, back, live, latestRun, run }: { pitch: Doc | null; id: string; back: string; live: boolean; latestRun: number; run?: number }) {
   const p = pitch?.data as Doc;
   return (
