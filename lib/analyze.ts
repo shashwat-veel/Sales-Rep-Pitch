@@ -97,6 +97,10 @@ export function analyzeAccount(a: Account) {
       .sort((x, y) => y.interactions - x.interactions)
       .map((p) => ({ ...p, lift: lift(p.interactions) })),
     formats,
+    paidPosts: posts
+      .filter((p) => p.paid)
+      .map((p) => ({ format: p.format, interactions: p.interactions, lift: lift(p.interactions), caption: p.caption, permalink: p.permalink, mentions: p.mentions }))
+      .sort((x, y) => y.interactions - x.interactions),
     topHashtags: top(posts.flatMap((p) => p.hashtags), 15),
     topMentions: top(posts.flatMap((p) => p.mentions), 15),
     mentions: posts.flatMap((p) => p.mentions.map((handle) => ({ handle, paid: p.paid }))),
@@ -148,3 +152,56 @@ const csvCell = (v: unknown) => {
 export function toSoftUserCsv(rows: CsvRow[]) {
   return [CSV_COLUMNS.join(","), ...rows.map((r) => CSV_COLUMNS.map((c) => csvCell(r[c])).join(","))].join("\n");
 }
+
+// ---- Meta Ad Library ----
+
+export type Ad = {
+  id: string;
+  page_id?: string;
+  page_name?: string;
+  ad_delivery_start_time?: string;
+  ad_delivery_stop_time?: string; // absent while the ad is still running
+  ad_creative_bodies?: string[];
+  ad_creative_link_titles?: string[];
+  publisher_platforms?: string[];
+  eu_total_reach?: number;
+};
+
+const slug = (s = "") => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+/** Page IDs whose page name matches the IG handle or display name ("The Glow Co." matches @theglowco). */
+export function matchPages(ads: Ad[], names: (string | undefined)[]) {
+  const wanted = new Set(names.map(slug).filter(Boolean));
+  return [...new Set(ads.filter((a) => a.page_id && wanted.has(slug(a.page_name))).map((a) => a.page_id!))];
+}
+
+const DAY = 864e5;
+
+export function analyzeAds(ads: Ad[], now = Date.now()) {
+  const rows = ads.map((a) => {
+    const start = Date.parse(a.ad_delivery_start_time ?? "");
+    const active = !a.ad_delivery_stop_time;
+    const end = active ? now : Date.parse(a.ad_delivery_stop_time!);
+    return {
+      id: a.id,
+      text: a.ad_creative_bodies?.[0] ?? a.ad_creative_link_titles?.[0] ?? "",
+      platforms: a.publisher_platforms ?? [],
+      active,
+      start: a.ad_delivery_start_time,
+      days: Number.isFinite(start) && Number.isFinite(end) ? Math.max(1, Math.round((end - start) / DAY)) : 0,
+      reach: a.eu_total_reach ?? null,
+    };
+  });
+  const days = rows.map((r) => r.days).sort((x, y) => x - y);
+  return {
+    pages: [...new Set(ads.map((a) => a.page_name).filter(Boolean))] as string[],
+    total: rows.length,
+    active: rows.filter((r) => r.active).length,
+    startedLast30: rows.filter((r) => now - Date.parse(r.start ?? "") <= 30 * DAY).length,
+    medianDays: days.length ? days[Math.floor(days.length / 2)] : null,
+    platforms: top(rows.flatMap((r) => r.platforms), 5),
+    longestRunning: rows.toSorted((x, y) => y.days - x.days).slice(0, 5),
+  };
+}
+
+export type AdsAnalysis = ReturnType<typeof analyzeAds>;

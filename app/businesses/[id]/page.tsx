@@ -190,6 +190,8 @@ function Overview({ d, back, live }: { d: Detail; back: string; live: boolean })
       <PitchPanel pitch={d.pitch} id={id} back={back} live={live} latestRun={b.analysisRuns} />
       </div>
 
+      <BrandToolkit kit={d.brandToolkit} id={id} back={back} live={live} hasWebsite={!!b.website} />
+
       {live && (
         <>
           <Section title="Change status" note={`A reason is required for ${NOTE_REQUIRED.map(statusLabel).join(" and ")}.`}>
@@ -336,6 +338,75 @@ async function Outcomes({ me, d, back, live, run, pv }: { me: Actor; d: Detail; 
 }
 
 /** Gemini's talking points for a run, with a button to write (or rewrite) them. Without `run`, uses the latest run. */
+function BrandToolkit({ kit, id, back, live, hasWebsite }: { kit: Doc | null; id: string; back: string; live: boolean; hasWebsite: boolean }) {
+  const k = kit?.data as Doc;
+  const extract = live && hasWebsite && (
+    <form action={mutate}>
+      <Op op="brandkit.extract" back={back} id={id} />
+      <SubmitButton pending="Reading site…" className={smallButton}>
+        {k ? "Re-extract from website" : "Extract from website"}
+      </SubmitButton>
+    </form>
+  );
+  return (
+    <Section
+      title="Brand toolkit"
+      note={k ? `From ${k.sourceUrl} · ${fmtTime(kit.generatedAt)} · by ${kit.generatedBy?.name ?? "–"}` : hasWebsite ? "Pull the niche, products and brand colours from the website with AI." : "Add the website (Business details) to extract the toolkit."}
+      action={extract}
+    >
+      {!k ? (
+        <p className={`text-sm ${muted}`}>Not extracted yet.</p>
+      ) : (
+        <div className="grid gap-5">
+          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+            {([
+              ["Niche", k.niche],
+              ["Products", k.products],
+              ["Audience", k.audience],
+              ["Tone", k.tone],
+            ] as [string, string][])
+              .filter(([, v]) => v)
+              .map(([label, v]) => (
+                <div key={label}>
+                  <dt className={`text-xs ${muted}`}>{label}</dt>
+                  <dd className="font-medium">{v}</dd>
+                </div>
+              ))}
+          </dl>
+          {k.keywords?.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {k.keywords.map((w: string) => (
+                <span key={w} className={`${pill} bg-vt text-vtx`}>
+                  {w}
+                </span>
+              ))}
+            </div>
+          )}
+          {k.colors?.length > 0 && (
+            <div className="flex flex-wrap gap-3">
+              {k.colors.map((c: { hex: string; role: string }) => (
+                <div key={c.hex + c.role} className="flex items-center gap-2">
+                  <span className="size-8 rounded-lg border border-line" style={{ backgroundColor: c.hex }} />
+                  <div className="text-xs">
+                    <div className="font-medium tabular-nums">{c.hex}</div>
+                    <div className={muted}>{c.role}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {k.fonts?.length > 0 && (
+            <p className="text-sm">
+              <span className={muted}>Fonts: </span>
+              {k.fonts.join(", ")}
+            </p>
+          )}
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function PitchPanel({ pitch, id, back, live, latestRun, run }: { pitch: Doc | null; id: string; back: string; live: boolean; latestRun: number; run?: number }) {
   const p = pitch?.data as Doc;
   return (

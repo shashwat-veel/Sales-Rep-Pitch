@@ -24,6 +24,9 @@ exports a creator request list the data team imports into Veel before the propos
   `Adapter/SocialMedia/Instagram/Extension/InstagramFieldExtensions.cs`. It can read business/creator accounts only,
   and it returns likes, comments, captions, timestamps and formats. It does **not** return reach, saves, sales or the
   "Paid partnership" label.
+- **Ads** come from the Meta Ad Library API (`/ads_archive`, `lib/ads.ts`). Ads that aren't political are only returned if shown in
+  the EU (DSA). It looks up Facebook Page IDs, so the Page is matched by name to the IG handle/display name. Never request
+  or render `ad_snapshot_url`: it embeds the access token. Link to `facebook.com/ads/library/?id=<ad id>` instead.
 - **No scraping.** Use official APIs or a licensed data vendor only. TikTok needs a vendor (no official API for other accounts).
 - The IG hashtag API returns no author username, so creator discovery uses **caption @mentions** (the "mention graph"),
   not hashtag search.
