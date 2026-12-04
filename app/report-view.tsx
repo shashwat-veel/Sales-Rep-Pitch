@@ -7,6 +7,11 @@ const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFracti
 const pct = (x: number | null) => (x == null ? "–" : `${(x * 100).toFixed(2)}%`);
 const lift = (x: number) => `${x.toFixed(1)}×`;
 const ig = (h: string) => `https://www.instagram.com/${h}/`;
+// Deep link into Meta's public Ad Library (no login, no EU limit) for an advertiser, searched by name/handle across all countries.
+const adLibrary = (q: string) =>
+  `https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&media_type=all&search_type=keyword_unordered&q=${encodeURIComponent(q)}`;
+// Instagram's own post/reel embed player — append `embed` to any public permalink. No API, plays inline.
+const igEmbed = (permalink: string) => `${permalink.replace(/\/$/, "")}/embed`;
 
 /** The saved analysis of one run. With `businessId`, each tagged creator gets an "Add to shortlist" button. */
 export function ReportView({ r, brand, competitors, businessId, shortlisted }: { r: Report; brand: string; competitors: string[]; businessId?: string; shortlisted?: Set<string> }) {
@@ -50,13 +55,22 @@ export function ReportView({ r, brand, competitors, businessId, shortlisted }: {
             </div>
           </Section>
 
+          <PaidPartnerships accounts={accounts} />
+
           <HashtagGap r={r} />
+
+          <Section
+            title="Ads compared"
+            note="From Meta's Ad Library, ads shown in the EU only (Meta doesn't publish other ads that aren't political). Ads an advertiser keeps running for a long time are usually ones worth paying for. Matched by Facebook Page name, so check the page names."
+          >
+            <AdsCompare r={r} brand={brand} />
+          </Section>
         </>
       )}
 
       <Section
         title={`Creators they tag (${r.creators.length})`}
-        note="Accounts tagged in the business's and competitors' captions. Tags can include other brands, so check before outreach. Not yet checked against Veel. Add the ones you want to the shortlist."
+        note="Accounts found in the business's and competitors' captions, ordered by those who tag the business back and by engagement first. 'Tagged them' means the creator mentions the business/competitors in their own posts. Tags can include other brands, so check before outreach. Not yet checked against Veel."
         action={
           r.creators.length > 0 && (
             <a
@@ -198,11 +212,69 @@ function TopPosts({ a }: { a: Analysis }) {
                 )}
               </div>
               {p.caption && <p className="mt-1 line-clamp-2 text-sm text-muted">{p.caption}</p>}
+              {p.permalink && (
+                <iframe
+                  src={igEmbed(p.permalink)}
+                  title={`Post by @${a.username}`}
+                  loading="lazy"
+                  height={560}
+                  allow="encrypted-media; picture-in-picture; fullscreen"
+                  allowFullScreen
+                  className="mt-2 w-full overflow-hidden rounded-xl border border-line bg-vt2"
+                />
+              )}
             </li>
           ))}
         </ol>
       )}
     </div>
+  );
+}
+
+function PaidPartnerships({ accounts }: { accounts: Analysis[] }) {
+  const withPaid = accounts.filter((a) => a.paidPosts.length > 0);
+  if (withPaid.length === 0) return null;
+  return (
+    <Section
+      title="Paid partnerships"
+      note="Sponsored posts, found from caption tags like #ad and #sponsored (Instagram's Graph API doesn't expose the Paid partnership label). Ranked by engagement against the account's average, with the creators tagged in each."
+    >
+      <div className="grid gap-6 lg:grid-cols-2">
+        {withPaid.map((a) => (
+          <div key={a.username}>
+            <h3 className="mb-2 font-semibold">
+              @{a.username} <span className="text-xs font-normal text-muted">({a.paidPosts.length} sponsored)</span>
+            </h3>
+            <ol className="grid gap-2">
+              {a.paidPosts.slice(0, 5).map((p, i) => (
+                <li key={p.permalink ?? i} className="rounded-2xl border border-line bg-card p-3">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="rounded-full bg-vt px-2.5 py-0.5 text-xs font-medium text-vtx">{p.format}</span>
+                    <span className="font-semibold tabular-nums text-ok">{lift(p.lift)} average</span>
+                    <span className="tabular-nums text-muted">{compact.format(p.interactions)} interactions</span>
+                    {p.permalink && (
+                      <a href={p.permalink} target="_blank" rel="noreferrer" className="ml-auto text-xs underline">
+                        Open post
+                      </a>
+                    )}
+                  </div>
+                  {p.mentions.length > 0 && (
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {p.mentions.map((m) => (
+                        <a key={m} href={ig(m)} target="_blank" rel="noreferrer" className="rounded-full bg-vt px-2.5 py-0.5 text-xs text-vtx hover:underline">
+                          @{m}
+                        </a>
+                      ))}
+                    </div>
+                  )}
+                  {p.caption && <p className="mt-1 line-clamp-2 text-sm text-muted">{p.caption}</p>}
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
+      </div>
+    </Section>
   );
 }
 
@@ -224,6 +296,104 @@ function HashtagGap({ r }: { r: Report }) {
   );
 }
 
+function AdsCompare({ r, brand }: { r: Report; brand: string }) {
+  const found = r.ads.filter((x) => x.ads?.total);
+  if (found.length === 0) {
+    const accounts = [r.brand, ...r.competitors].filter((a): a is Analysis => a !== null);
+    const hasError = r.ads.some((x) => x.error);
+    return (
+      <div className="grid gap-3">
+        <p className="text-sm text-muted">
+          {hasError
+            ? "Live ad data isn't set up, but you can browse each advertiser's ads yourself on Meta's public Ad Library (no login, all countries):"
+            : "No ads returned by the API. Browse each advertiser's ads directly on Meta's public Ad Library (all countries, including non-EU):"}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {accounts.map((a) => (
+            <a
+              key={a.username}
+              href={adLibrary(a.name || a.username)}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex h-9 items-center whitespace-nowrap rounded-full border border-line bg-card px-4 text-sm font-medium hover:border-v"
+            >
+              @{a.username}&apos;s ads ↗
+            </a>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  const rows: [string, (a: NonNullable<Report["ads"][number]["ads"]>) => string][] = [
+    ["Facebook Page", (a) => a.pages.join(", ") || "\u2013"],
+    ["Ads found", (a) => String(a.total)],
+    ["Running now", (a) => String(a.active)],
+    ["Started in last 30 days", (a) => String(a.startedLast30)],
+    ["Median days running", (a) => (a.medianDays == null ? "\u2013" : String(a.medianDays))],
+    ["Platforms", (a) => a.platforms.map((p) => `${p.tag} ${p.count}`).join(", ") || "\u2013"],
+  ];
+  return (
+    <div className="grid gap-6">
+      <div className="overflow-x-auto rounded-2xl border border-line">
+        <table className="w-full text-sm">
+          <thead className="bg-vt2 text-left text-xs text-muted">
+            <tr>
+              <th className="px-3 py-2 font-medium" />
+              {r.ads.map((x) => (
+                <th key={x.username} className={`px-3 py-2 font-medium ${x.username === brand ? "text-ok" : ""}`}>
+                  @{x.username}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([label, value]) => (
+              <tr key={label} className="border-t border-line">
+                <td className="px-3 py-2 font-medium">{label}</td>
+                {r.ads.map((x) => (
+                  <td key={x.username} className="px-3 py-2 tabular-nums">
+                    {x.error ? (
+                      <span className="text-xs text-w">{label === "Ads found" ? x.error : ""}</span>
+                    ) : x.ads?.total ? (
+                      value(x.ads)
+                    ) : (
+                      <span className="text-muted">{label === "Ads found" ? "none found" : ""}</span>
+                    )}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        {found.map((x) => (
+          <div key={x.username}>
+            <h3 className="mb-2 font-semibold">@{x.username}: longest-running ads</h3>
+            <ol className="grid gap-2">
+              {x.ads!.longestRunning.map((ad) => (
+                <li key={ad.id} className="rounded-2xl border border-line bg-card p-3">
+                  <div className="flex flex-wrap items-center gap-2 text-sm">
+                    <span className="font-semibold tabular-nums">{ad.days} days</span>
+                    {ad.active && <span className="rounded-full bg-vt px-2.5 py-0.5 text-xs text-vtx">running</span>}
+                    {ad.reach != null && <span className="tabular-nums text-muted">{compact.format(ad.reach)} EU reach</span>}
+                    <span className="text-xs text-muted">{ad.platforms.join(", ")}</span>
+                    <a href={`https://www.facebook.com/ads/library/?id=${ad.id}`} target="_blank" rel="noreferrer" className="ml-auto text-xs underline">
+                      Open ad
+                    </a>
+                  </div>
+                  {ad.text && <p className="mt-1 line-clamp-2 text-sm text-muted">{ad.text}</p>}
+                </li>
+              ))}
+            </ol>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand: string; businessId?: string; shortlisted?: Set<string> }) {
   if (r.creators.length === 0) return <p className="text-sm text-muted">No tagged accounts found in recent captions.</p>;
   return (
@@ -231,7 +401,7 @@ function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand:
       <table className="w-full min-w-[760px] text-sm">
         <thead className="bg-sunk text-left text-xs text-muted">
           <tr>
-            {["Account", "Tagged by", "Paid tags", "Followers", "Eng. rate", "Shared hashtags", ...(businessId ? ["Shortlist"] : [])].map((h) => (
+            {["Account", "Tagged by", "Tagged them", "Paid tags", "Followers", "Eng. rate", "Shared hashtags", ...(businessId ? ["Shortlist"] : [])].map((h) => (
               <th key={h} className="px-3 py-2 font-medium">
                 {h}
               </th>
@@ -245,9 +415,12 @@ function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand:
                 <div className="flex items-center gap-2">
                   <Avatar src={c.profile?.avatar} size={32} />
                   <div className="min-w-0">
-                    <a href={ig(c.handle)} target="_blank" rel="noreferrer" className="font-medium hover:underline">
-                      @{c.handle}
-                    </a>
+                    <span className="flex items-center gap-1.5">
+                      <a href={ig(c.handle)} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                        @{c.handle}
+                      </a>
+                      {c.onVeel && <span className="rounded-full bg-okb px-1.5 py-0.5 text-[10px] font-semibold text-ok">On Veel</span>}
+                    </span>
                     <div className="truncate text-xs text-muted">{c.profile ? c.profile.name : "Personal, private or not found"}</div>
                   </div>
                 </div>
@@ -265,6 +438,19 @@ function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand:
                     </span>
                   ))}
                 </div>
+              </td>
+              <td className="px-3 py-2">
+                {c.tagsBack.length ? (
+                  <div className="flex flex-wrap gap-1">
+                    {c.tagsBack.map((m) => (
+                      <span key={m} className={`rounded px-1.5 py-0.5 text-xs ${m === brand ? "bg-okb text-ok" : "bg-vt"}`}>
+                        @{m}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <span className="text-muted">–</span>
+                )}
               </td>
               <td className="px-3 py-2 tabular-nums">{c.paid || "–"}</td>
               <td className="px-3 py-2 tabular-nums">{c.profile ? compact.format(c.profile.followers) : "–"}</td>

@@ -34,7 +34,8 @@ function demoReport(brand: string, competitors: string[], creators: string[], fo
     brand: brandA,
     competitors: competitors.map((c, i) => account(c, followers * (i + 2))),
     failed: [],
-    creators: creators.map((handle, i) => ({ handle, mentionedBy: [brand, ...competitors.slice(0, i % 2)], mentions: 2, paid: i % 2, profile: null })),
+    creators: creators.map((handle, i) => ({ handle, mentionedBy: [brand, ...competitors.slice(0, i % 2)], tagsBack: i % 2 ? [brand] : [], onVeel: i % 3 === 0, mentions: 2, paid: i % 2, profile: null })),
+    ads: [brand, ...competitors].map((username) => ({ username, error: null, ads: null })),
     nicheTags: ["local", "handmade"],
   };
 }

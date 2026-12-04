@@ -18,6 +18,7 @@ const OPS: Record<string, (a: Actor | null, f: Fields) => Promise<unknown>> = {
   "business.status": (a, f) => s.changeStatus(a, f.id, f),
   "business.delete": (a, f) => s.deleteBusiness(a, f.id),
   "brand_profile.save": (a, f) => s.saveBrandProfile(a, f.id, f),
+  "brandkit.extract": (a, f) => s.extractBrandToolkit(a, f.id),
   "meeting.create": (a, f) => s.createMeeting(a, f.id, f),
   "meeting.update": (a, f) => s.updateMeeting(a, f.meetingId, f),
   "meeting.delete": (a, f) => s.deleteMeeting(a, f.meetingId),

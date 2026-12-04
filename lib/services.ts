@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { isValidObjectId } from "mongoose";
 import { parseHandles } from "./analyze.ts";
+import { extractBrandKit } from "./brandkit.ts";
 import {
   ActivityLog,
   AnalysisOutcome,
@@ -269,7 +270,7 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
   const me = requireAuth(actor);
   const b = await getOwned(Business, me, id, "Business not found");
   const q = { businessId: b._id, ...scope(me) };
-  const [creators, outreach, proposals, meetings, statusHistory, activity, versions, pitch] = await Promise.all([
+  const [creators, outreach, proposals, meetings, statusHistory, activity, versions, pitch, brandToolkit] = await Promise.all([
     CreatorRequest.find(q).sort({ createdAt: 1 }).lean(),
     Outreach.find(q).sort({ createdAt: -1 }).lean(),
     Proposal.find(q).sort({ createdAt: -1 }).lean(),
@@ -278,6 +279,7 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
     ActivityLog.find({ businessId: b._id }).sort({ createdAt: -1, _id: -1 }).limit(200).populate("userId", "name").lean(),
     AnalysisOutcome.find({ businessId: b._id, kind: { $in: ["report", "brand_profile"] } }).select("kind version run generatedAt").sort({ version: -1 }).lean(),
     AnalysisOutcome.findOne({ businessId: b._id, kind: "pitch_summary" }).sort({ version: -1 }).populate("generatedBy", "name").lean(),
+    AnalysisOutcome.findOne({ businessId: b._id, kind: "brand_toolkit" }).sort({ version: -1 }).populate("generatedBy", "name").lean(),
   ]);
   await b.populate("ownerId", "name email");
   return {
@@ -291,6 +293,7 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
     runs: versions.filter((v) => v.kind === "report").map((v) => ({ run: v.run, generatedAt: v.generatedAt })),
     profileVersions: versions.filter((v) => v.kind === "brand_profile").map((v) => ({ version: v.version, run: v.run, generatedAt: v.generatedAt })),
     pitch,
+    brandToolkit,
   };
 }
 
@@ -320,7 +323,8 @@ export function reportFromOutcomes(analysis: Outcome[]): Report {
     brand: pick("what_works")?.analysis ?? null,
     competitors: analysis.filter((x) => x.kind === "competitor" && (x.data as Data)?.analysis).map((x) => (x.data as Data).analysis),
     failed: pick("report")?.failed ?? [],
-    creators: pick("creator_suggestions")?.creators ?? [],
+    creators: (pick("creator_suggestions")?.creators ?? []).map((c: Data) => ({ tagsBack: [], onVeel: false, ...c })),
+    ads: pick("report")?.ads ?? [],
     nicheTags: pick("report")?.nicheTags ?? [],
   };
 }
@@ -419,6 +423,7 @@ export async function saveAnalysis(actor: Actor | null, businessId: unknown, rep
         creatorsFound: report.creators.length,
         failed: report.failed,
         nicheTags: report.nicheTags,
+        ads: report.ads,
       },
     },
   ];
@@ -472,6 +477,41 @@ export async function saveBrandProfile(actor: Actor | null, businessId: unknown,
     summary: `Edited the brand profile of @${b.brand} (version ${version}): ${Object.keys(d.after).join(", ")}`,
     before: d.before,
     after: d.after,
+  });
+  return o;
+}
+
+/** Extracts the brand toolkit + niche from the business's own website (Gemini) and saves it as a new version. */
+export async function extractBrandToolkit(actor: Actor | null, businessId: unknown) {
+  const me = requireAuth(actor);
+  const b = await getOwned(Business, me, businessId, "Business not found");
+  if (b.deletedAt) throw bad("This business was deleted");
+  if (!b.website) throw bad("Add the business website first (Business details), then extract the toolkit.");
+  const kit = await extractBrandKit(b.website);
+  const prev = await AnalysisOutcome.findOne({ businessId: b._id, kind: "brand_toolkit" }).sort({ version: -1 }).lean();
+  const version = (prev?.version ?? 0) + 1;
+  const o = await AnalysisOutcome.create({
+    ownerId: b.ownerId,
+    businessId: b._id,
+    kind: "brand_toolkit",
+    version,
+    run: null,
+    data: kit,
+    generatedAt: new Date(),
+    generatedBy: me.id,
+  });
+  // Fill the business niche from the toolkit when it's still blank, so matching has something to work with.
+  if (!b.niche && kit.niche) {
+    b.niche = kit.niche;
+    await b.save();
+  }
+  await recordActivity(me, {
+    action: "brand_toolkit.extracted",
+    entityType: "analysis_outcome",
+    entityId: o._id,
+    businessId: b._id,
+    summary: `Extracted the brand toolkit of @${b.brand} from ${kit.sourceUrl} (version ${version}): ${kit.niche || "no niche"}, ${kit.colors.length} colours`,
+    after: { niche: kit.niche, colors: kit.colors.length, keywords: kit.keywords.length },
   });
   return o;
 }
