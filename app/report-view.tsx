@@ -75,7 +75,7 @@ export function ReportView({ r, brand, competitors, businessId, shortlisted }: {
           r.creators.length > 0 && (
             <a
               href={csvHref}
-              className="inline-flex h-9 items-center whitespace-nowrap rounded-full border border-line bg-card px-4 text-sm font-medium hover:border-v"
+              className="inline-flex min-h-9 items-center whitespace-nowrap rounded-full border border-line2 bg-card px-3.5 text-[13px] font-medium hover:border-v hover:text-vtx"
             >
               Download request list (CSV)
             </a>
@@ -199,14 +199,14 @@ function TopPosts({ a }: { a: Analysis }) {
       ) : (
         <ol className="grid gap-2">
           {posts.map((p, i) => (
-            <li key={p.permalink ?? i} className="rounded-2xl border border-line bg-card p-3">
+            <li key={p.permalink ?? i} className="rounded-[14px] border border-line bg-card p-3.5">
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <span className="rounded-full bg-vt px-2.5 py-0.5 text-xs font-medium text-vtx">{p.format}</span>
                 <span className="font-semibold tabular-nums text-ok">{lift(p.lift)} average</span>
                 <span className="tabular-nums text-muted">{compact.format(p.interactions)} interactions</span>
                 {p.paid && <span className="text-xs text-muted">paid tag</span>}
                 {p.permalink && (
-                  <a href={p.permalink} target="_blank" rel="noreferrer" className="ml-auto text-xs underline">
+                  <a href={p.permalink} target="_blank" rel="noreferrer" className="ml-auto text-xs font-semibold text-vtx hover:underline">
                     Open post
                   </a>
                 )}
@@ -220,7 +220,7 @@ function TopPosts({ a }: { a: Analysis }) {
                   height={560}
                   allow="encrypted-media; picture-in-picture; fullscreen"
                   allowFullScreen
-                  className="mt-2 w-full overflow-hidden rounded-xl border border-line bg-vt2"
+                  className="mt-2 w-full overflow-hidden rounded-[14px] border border-line bg-sunk"
                 />
               )}
             </li>
@@ -247,13 +247,13 @@ function PaidPartnerships({ accounts }: { accounts: Analysis[] }) {
             </h3>
             <ol className="grid gap-2">
               {a.paidPosts.slice(0, 5).map((p, i) => (
-                <li key={p.permalink ?? i} className="rounded-2xl border border-line bg-card p-3">
+                <li key={p.permalink ?? i} className="rounded-[14px] border border-line bg-card p-3.5">
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="rounded-full bg-vt px-2.5 py-0.5 text-xs font-medium text-vtx">{p.format}</span>
                     <span className="font-semibold tabular-nums text-ok">{lift(p.lift)} average</span>
                     <span className="tabular-nums text-muted">{compact.format(p.interactions)} interactions</span>
                     {p.permalink && (
-                      <a href={p.permalink} target="_blank" rel="noreferrer" className="ml-auto text-xs underline">
+                      <a href={p.permalink} target="_blank" rel="noreferrer" className="ml-auto text-xs font-semibold text-vtx hover:underline">
                         Open post
                       </a>
                     )}
@@ -315,7 +315,7 @@ function AdsCompare({ r, brand }: { r: Report; brand: string }) {
               href={adLibrary(a.name || a.username)}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex h-9 items-center whitespace-nowrap rounded-full border border-line bg-card px-4 text-sm font-medium hover:border-v"
+              className="inline-flex min-h-9 items-center whitespace-nowrap rounded-full border border-line2 bg-card px-3.5 text-[13px] font-medium hover:border-v hover:text-vtx"
             >
               @{a.username}&apos;s ads ↗
             </a>
@@ -336,7 +336,7 @@ function AdsCompare({ r, brand }: { r: Report; brand: string }) {
     <div className="grid gap-6">
       <div className="overflow-x-auto rounded-2xl border border-line">
         <table className="w-full text-sm">
-          <thead className="bg-vt2 text-left text-xs text-muted">
+          <thead className="bg-sunk text-left text-xs text-muted">
             <tr>
               <th className="px-3 py-2 font-medium" />
               {r.ads.map((x) => (
@@ -373,13 +373,13 @@ function AdsCompare({ r, brand }: { r: Report; brand: string }) {
             <h3 className="mb-2 font-semibold">@{x.username}: longest-running ads</h3>
             <ol className="grid gap-2">
               {x.ads!.longestRunning.map((ad) => (
-                <li key={ad.id} className="rounded-2xl border border-line bg-card p-3">
+                <li key={ad.id} className="rounded-[14px] border border-line bg-card p-3.5">
                   <div className="flex flex-wrap items-center gap-2 text-sm">
                     <span className="font-semibold tabular-nums">{ad.days} days</span>
-                    {ad.active && <span className="rounded-full bg-vt px-2.5 py-0.5 text-xs text-vtx">running</span>}
+                    {ad.active && <span className="inline-flex items-center gap-1.5 rounded-full bg-okb px-2.5 py-0.5 text-xs font-medium text-ok"><span className="size-1.5 rounded-full bg-current" />Running</span>}
                     {ad.reach != null && <span className="tabular-nums text-muted">{compact.format(ad.reach)} EU reach</span>}
                     <span className="text-xs text-muted">{ad.platforms.join(", ")}</span>
-                    <a href={`https://www.facebook.com/ads/library/?id=${ad.id}`} target="_blank" rel="noreferrer" className="ml-auto text-xs underline">
+                    <a href={`https://www.facebook.com/ads/library/?id=${ad.id}`} target="_blank" rel="noreferrer" className="ml-auto text-xs font-semibold text-vtx hover:underline">
                       Open ad
                     </a>
                   </div>
@@ -430,8 +430,8 @@ function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand:
                   {c.mentionedBy.map((m) => (
                     <span
                       key={m}
-                      className={`rounded px-1.5 py-0.5 text-xs ${
-                        m === brand ? "bg-okb text-ok" : "bg-vt"
+                      className={`rounded-full px-2.5 py-0.5 text-xs ${
+                        m === brand ? "bg-okb text-ok" : "bg-vt text-vtx"
                       }`}
                     >
                       @{m}
@@ -443,7 +443,7 @@ function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand:
                 {c.tagsBack.length ? (
                   <div className="flex flex-wrap gap-1">
                     {c.tagsBack.map((m) => (
-                      <span key={m} className={`rounded px-1.5 py-0.5 text-xs ${m === brand ? "bg-okb text-ok" : "bg-vt"}`}>
+                      <span key={m} className={`rounded-full px-2.5 py-0.5 text-xs ${m === brand ? "bg-okb text-ok" : "bg-vt text-vtx"}`}>
                         @{m}
                       </span>
                     ))}
