@@ -5,11 +5,12 @@ import { CREATOR_STATUSES, OUTREACH_CHANNELS } from "@/lib/models";
 import { formatActionItems, NOTE_REQUIRED, PIPELINE, statusLabel, type ActionItem } from "@/lib/pipeline";
 import { HttpError, type Actor } from "@/lib/rbac";
 import type { Report } from "@/lib/report";
-import { businessDetail, getOutcomes } from "@/lib/services";
+import { businessDetail, getOutcomes, reportFromOutcomes } from "@/lib/services";
 import { pageActor } from "@/lib/session";
 import { mutate } from "../../actions";
 import { ReportView, Section } from "../../report-view";
-import { ActivityList, button, dangerButton, dateValue, Flash, fmtDate, fmtTime, input, label, muted, one, Op, smallButton, StatusBadge, Table, textarea } from "../../ui";
+import { SubmitButton } from "../../submit-button";
+import { ActivityList, button, card, dangerButton, dateValue, Flash, fmtDate, fmtTime, ghostButton, Initial, input, Kpi, label, muted, one, Op, page, pill, smallButton, smallInput, StatusBadge, Table, textarea } from "../../ui";
 
 export const metadata = { title: "Business · Prospect report" };
 
@@ -36,8 +37,8 @@ type Doc = any; // lean Mongo documents
 
 export default function BusinessPage(props: PageProps<"/businesses/[id]">) {
   return (
-    <main className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
-      <Suspense fallback={<p className={muted}>Loading…</p>}>
+    <main className="w-full">
+      <Suspense fallback={<p className={`${page} ${muted}`}>Loading…</p>}>
         <BusinessView {...props} />
       </Suspense>
     </main>
@@ -62,32 +63,58 @@ async function BusinessView({ params, searchParams }: PageProps<"/businesses/[id
 
   return (
     <>
-      <Link href="/businesses" className={`text-sm ${muted} hover:underline`}>
-        ← Businesses
-      </Link>
-      <header className="mt-2 flex flex-wrap items-center gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight">{b.name || `@${b.brand}`}</h1>
-        <StatusBadge status={b.status} />
-        {!live && <span className="rounded bg-red-100 px-1.5 py-0.5 text-xs font-medium text-red-800 dark:bg-red-950 dark:text-red-300">Deleted {fmtDate(b.deletedAt)}</span>}
-      </header>
-      <p className={`mt-1 text-sm ${muted}`}>
-        @{b.brand} · added by {b.ownerId?.name ?? "–"} on {fmtDate(b.createdAt)} · updated {fmtDate(b.updatedAt)}
-      </p>
-
-      <nav className="mt-6 flex flex-wrap gap-1 border-b border-zinc-200 dark:border-zinc-800" aria-label="Sections">
-        {TABS.map(([t, text]) => (
-          <Link
-            key={t}
-            href={`/businesses/${id}?tab=${t}`}
-            aria-current={t === tab ? "page" : undefined}
-            className={`-mb-px border-b-2 px-3 py-2 text-sm font-medium ${t === tab ? "border-zinc-900 dark:border-zinc-100" : `border-transparent ${muted} hover:text-zinc-900 dark:hover:text-zinc-100`}`}
-          >
-            {text}
+      <div className="border-b border-line bg-card">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 pt-5 sm:px-8">
+          <Link href="/businesses" className={`${smallButton} self-start`}>
+            ← Businesses
           </Link>
-        ))}
-      </nav>
+          <div className="flex flex-wrap items-center gap-4">
+            <Initial name={b.name || b.brand} size={60} />
+            <div className="min-w-60 flex-1">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-3xl font-semibold tracking-tight">{b.name || `@${b.brand}`}</h1>
+                <StatusBadge status={b.status} />
+                {!live && <span className={`${pill} bg-badb text-bad`}>Deleted {fmtDate(b.deletedAt)}</span>}
+              </div>
+              <p className={`mt-1 flex flex-wrap gap-x-4 text-[13px] ${muted}`}>
+                <span>@{b.brand}</span>
+                {b.website && <span>{b.website}</span>}
+                <span>{b.competitors.length ? `vs ${b.competitors.map((c: string) => `@${c}`).join(", ")}` : "no competitors"}</span>
+                <span>
+                  added by {b.ownerId?.name ?? "–"} on {fmtDate(b.createdAt)}
+                </span>
+              </p>
+            </div>
+            {live && (
+              <div className="flex flex-wrap gap-2">
+                <form action={mutate}>
+                  <Op op="analysis.run" back={`/businesses/${id}?tab=outcomes`} id={id} />
+                  <button className={ghostButton}>Re-run analysis</button>
+                </form>
+                <Link href={`/businesses/${id}?tab=creators`} className={button}>
+                  Build proposal
+                </Link>
+              </div>
+            )}
+          </div>
+          <nav className="-mb-px flex gap-7 overflow-x-auto" aria-label="Sections">
+            {TABS.map(([t, text]) => (
+              <Link
+                key={t}
+                href={`/businesses/${id}?tab=${t}`}
+                aria-current={t === tab ? "page" : undefined}
+                className={`whitespace-nowrap border-b-2 px-0.5 py-3 text-sm font-medium ${t === tab ? "border-v text-vtx" : "border-transparent text-muted hover:text-ink"}`}
+              >
+                {text}
+                {t === "creators" && d.creators.length > 0 && ` · ${d.creators.length}`}
+                {t === "meetings" && b.meetingCount > 0 && ` · ${b.meetingCount}`}
+              </Link>
+            ))}
+          </nav>
+        </div>
+      </div>
 
-      <div className="mt-6 grid gap-8">
+      <div className={`${page} grid gap-6`}>
         <Flash error={sp.error} />
         {tab === "overview" && <Overview d={d} back={back} live={live} />}
         {tab === "outcomes" && <Outcomes me={me} d={d} back={back} live={live} run={one(sp.run)} pv={one(sp.pv)} />}
@@ -116,17 +143,29 @@ function Overview({ d, back, live }: { d: Detail; back: string; live: boolean })
     ["Next follow-up", fmtDate(b.nextFollowUpDate)],
     ["Analysis runs", b.analysisRuns],
   ];
+  const confirmed = d.creators.filter((c: Doc) => !c.deletedAt && c.status === "confirmed").length;
   return (
     <>
-      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-        {facts.map(([k, v]) => (
-          <div key={k}>
-            <dt className={`text-xs ${muted}`}>{k}</dt>
-            <dd className="font-medium">{v}</dd>
-          </div>
-        ))}
-      </dl>
-      {b.notes && <p className="whitespace-pre-wrap text-sm">{b.notes}</p>}
+      <section className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4">
+        <Kpi label="Status" value={statusLabel(b.status)} hint={`updated ${fmtDate(b.updatedAt)}`} />
+        <Kpi label="Analysis runs" value={b.analysisRuns} hint={b.analysisRuns ? "every run is saved" : "not run yet"} tone={b.analysisRuns ? "ok" : "w"} />
+        <Kpi label="Creators shortlisted" value={d.creators.filter((c: Doc) => !c.deletedAt).length} hint={`${confirmed} confirmed`} tone={confirmed ? "ok" : undefined} />
+        <Kpi label="Meetings" value={b.meetingCount} hint={b.nextFollowUpDate ? `next follow-up ${fmtDate(b.nextFollowUpDate)}` : "no follow-up set"} tone={b.nextFollowUpDate ? undefined : "w"} />
+      </section>
+      <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
+      <Section title="Details">
+        <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          {facts.map(([k, v]) => (
+            <div key={k}>
+              <dt className={`text-xs ${muted}`}>{k}</dt>
+              <dd className="font-medium">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        {b.notes && <p className="mt-4 whitespace-pre-wrap text-sm">{b.notes}</p>}
+      </Section>
+      <PitchPanel pitch={d.pitch} id={id} back={back} live={live} latestRun={b.analysisRuns} />
+      </div>
 
       {live && (
         <>
@@ -182,10 +221,6 @@ function Overview({ d, back, live }: { d: Detail; back: string; live: boolean })
 
           <div className="flex flex-wrap gap-3">
             <form action={mutate}>
-              <Op op="analysis.run" back={`/businesses/${id}?tab=outcomes`} id={id} />
-              <button className={button}>Re-run analysis</button>
-            </form>
-            <form action={mutate}>
               <Op op="business.delete" back={back} id={id} />
               <button className={dangerButton}>Delete business</button>
             </form>
@@ -202,13 +237,8 @@ async function Outcomes({ me, d, back, live, run, pv }: { me: Actor; d: Detail; 
   const o = await getOutcomes(me, id, { run, profileVersion: pv });
   const profile = o.profile?.data as Doc;
   const pick = (kind: string) => o.analysis.find((x) => x.kind === kind)?.data as Doc;
-  const report: Report = {
-    brand: pick("what_works")?.analysis ?? null,
-    competitors: o.analysis.filter((x) => x.kind === "competitor" && (x.data as Doc).analysis).map((x) => (x.data as Doc).analysis),
-    failed: pick("report")?.failed ?? [],
-    creators: pick("creator_suggestions")?.creators ?? [],
-    nicheTags: pick("report")?.nicheTags ?? [],
-  };
+  const report: Report = reportFromOutcomes(o.analysis);
+  const runPitch = o.analysis.filter((x) => x.kind === "pitch_summary").sort((x, y) => y.version - x.version)[0] ?? null;
   const shortlisted = new Set(d.creators.filter((c) => !c.deletedAt).map((c) => c.handle));
   const collabs: Doc[] = pick("what_works")?.pastCollaborations ?? [];
   const generated = o.analysis[0]?.generatedAt;
@@ -268,16 +298,70 @@ async function Outcomes({ me, d, back, live, run, pv }: { me: Actor; d: Detail; 
         action={<VersionLinks items={d.runs.map((r) => ({ n: r.run as number, at: r.generatedAt }))} current={o.run} href={(n) => `/businesses/${id}?tab=outcomes&run=${n}${pv ? `&pv=${pv}` : ""}`} />}
       >
         {collabs.length > 0 && (
-          <p className="mb-4 text-sm">
+          <p className="text-sm">
             <span className="font-medium">Past creator collaborations (accounts @{b.brand} tags): </span>
             {collabs.map((c) => `@${c.handle}${c.paid ? " (paid tag)" : ""}`).join(", ")}
           </p>
         )}
-        {o.run > 0 && <ReportView r={report} brand={b.brand} competitors={b.competitors} businessId={live ? id : undefined} shortlisted={shortlisted} />}
       </Section>
+      {o.run > 0 && <PitchPanel pitch={runPitch} id={id} back={back} live={live} latestRun={o.latestRun} run={o.run} />}
+      {o.run > 0 && <ReportView r={report} brand={b.brand} competitors={b.competitors} businessId={live ? id : undefined} shortlisted={shortlisted} />}
 
       <Proposals d={d} back={back} live={live} />
     </>
+  );
+}
+
+/** Gemini's talking points for a run, with a button to write (or rewrite) them. Without `run`, uses the latest run. */
+function PitchPanel({ pitch, id, back, live, latestRun, run }: { pitch: Doc | null; id: string; back: string; live: boolean; latestRun: number; run?: number }) {
+  const p = pitch?.data as Doc;
+  return (
+    <aside className="flex flex-col gap-4 rounded-3xl bg-[#1E1452] p-6 text-white">
+      <div>
+        <h2 className="text-xl font-semibold tracking-tight">Your talking points</h2>
+        <p className="mt-1 text-sm text-[#DCD6FF]">
+          {p
+            ? `v${pitch.version} for run ${pitch.run}${!run && pitch.run < latestRun ? " (there's a newer run)" : ""} · ${fmtTime(pitch.generatedAt)} · ${pitch.generatedBy?.name ?? "–"}`
+            : latestRun
+              ? "Gemini writes these from the saved analysis. Check every point before the call."
+              : "Run an analysis first."}
+        </p>
+      </div>
+      {p && (
+        <>
+          <p className="text-[15px]">{p.summary}</p>
+          <ol className="grid gap-2.5">
+            {p.talkingPoints.map((t: string, i: number) => (
+              <li key={i} className="flex gap-3 rounded-2xl bg-white/8 p-3.5 text-sm">
+                <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-v text-xs font-semibold">{i + 1}</span>
+                {t}
+              </li>
+            ))}
+          </ol>
+          {p.gap && (
+            <p className="text-sm">
+              <span className="font-semibold">Gap to pitch: </span>
+              {p.gap}
+            </p>
+          )}
+          {p.creatorAngle && (
+            <p className="text-sm">
+              <span className="font-semibold">Creator angle: </span>
+              {p.creatorAngle}
+            </p>
+          )}
+          <p className="text-xs text-[#DCD6FF]">Written by {p.model} from public likes and comments only. It can be wrong; check the numbers on the Outcomes tab.</p>
+        </>
+      )}
+      {live && latestRun > 0 && (
+        <form action={mutate}>
+          <Op op="pitch.write" back={back} id={id} run={run ? String(run) : ""} />
+          <SubmitButton pending="Writing…" className="inline-flex h-11 items-center rounded-full bg-white px-5 text-sm font-medium text-[#1E1452] hover:bg-[#EEEEFB] disabled:opacity-70">
+            {p ? "Rewrite talking points" : "Write talking points"}
+          </SubmitButton>
+        </form>
+      )}
+    </aside>
   );
 }
 
@@ -314,11 +398,11 @@ function Proposals({ d, back, live }: { d: Detail; back: string; live: boolean }
       {d.proposals.length > 0 && (
         <ul className="mb-4 grid gap-2">
           {d.proposals.map((p) => (
-            <li key={String(p._id)} className={`rounded-md border border-zinc-200 p-3 text-sm dark:border-zinc-800 ${p.deletedAt ? "opacity-60" : ""}`}>
+            <li key={String(p._id)} className={`rounded-2xl border border-line bg-card p-3 text-sm ${p.deletedAt ? "opacity-60" : ""}`}>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{p.title}</span>
-                <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs dark:bg-zinc-800">{p.status === "sent" ? `Sent ${fmtDate(p.sentAt)}` : "Draft"}</span>
-                {p.deletedAt && <span className="text-xs text-red-700">deleted</span>}
+                <span className={`${pill} ${p.status === "sent" ? "bg-okb text-ok" : "bg-vt text-vtx"}`}>{p.status === "sent" ? `Sent ${fmtDate(p.sentAt)}` : "Draft"}</span>
+                {p.deletedAt && <span className="text-xs text-bad">deleted</span>}
                 <span className={`text-xs ${muted}`}>created {fmtDate(p.createdAt)}</span>
                 {live && !p.deletedAt && (
                   <span className="ml-auto flex gap-2">
@@ -344,7 +428,7 @@ function Proposals({ d, back, live }: { d: Detail; back: string; live: boolean }
         </ul>
       )}
       {live && (
-        <form action={mutate} className="grid gap-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-800">
+        <form action={mutate} className="grid gap-3 rounded-3xl border border-line bg-card p-4">
           <Op op="proposal.create" back={back} id={id} />
           <label className={label}>
             Title
@@ -411,7 +495,7 @@ function Creators({ d, back, live }: { d: Detail; back: string; live: boolean })
                     {live && !c.deletedAt ? (
                       <form action={mutate} className="flex gap-2">
                         <Op op="creator.status" back={back} creatorId={cid} />
-                        <select name="status" defaultValue={c.status} className={`${input} h-8 w-44`} aria-label={`Status of @${c.handle}`}>
+                        <select name="status" defaultValue={c.status} className={`${smallInput} w-44`} aria-label={`Status of @${c.handle}`}>
                           {CREATOR_STATUSES.map((s) => (
                             <option key={s} value={s}>
                               {CREATOR_LABEL[s]}
@@ -442,14 +526,14 @@ function Creators({ d, back, live }: { d: Detail; back: string; live: boolean })
                     {live && !c.deletedAt && (
                       <form action={mutate} className="mt-2 flex flex-wrap gap-2">
                         <Op op="outreach.create" back={back} creatorId={cid} />
-                        <select name="channel" className={`${input} h-8 w-32`} aria-label="Channel">
+                        <select name="channel" className={`${smallInput} w-32`} aria-label="Channel">
                           {OUTREACH_CHANNELS.map((ch) => (
                             <option key={ch} value={ch}>
                               {ch.replace("_", " ")}
                             </option>
                           ))}
                         </select>
-                        <input name="note" placeholder="Note (optional)" className={`${input} h-8 w-48`} />
+                        <input name="note" placeholder="Note (optional)" className={`${smallInput} w-48`} />
                         <button className={smallButton}>Log outreach</button>
                       </form>
                     )}
@@ -517,8 +601,8 @@ function Meetings({ d, back, live }: { d: Detail; back: string; live: boolean })
   return (
     <>
       {live && (
-        <details className="rounded-lg border border-zinc-200 p-4 dark:border-zinc-800" open={d.meetings.length === 0}>
-          <summary className="cursor-pointer font-medium">Add meeting minutes</summary>
+        <details className="rounded-3xl border border-line bg-card p-4" open={d.meetings.length === 0}>
+          <summary className="cursor-pointer font-medium text-vtx">+ Add meeting minutes</summary>
           <div className="mt-3">
             <MeetingForm op="meeting.create" back={back} ids={{ id }} />
           </div>
@@ -526,10 +610,10 @@ function Meetings({ d, back, live }: { d: Detail; back: string; live: boolean })
       )}
       {d.meetings.length === 0 && <p className={`text-sm ${muted}`}>No meetings yet.</p>}
       {d.meetings.map((m: Doc) => (
-        <article key={String(m._id)} className={`rounded-lg border border-zinc-200 p-4 dark:border-zinc-800 ${m.deletedAt ? "opacity-60" : ""}`}>
+        <article key={String(m._id)} className={`rounded-3xl border border-line bg-card p-4 ${m.deletedAt ? "opacity-60" : ""}`}>
           <header className="flex flex-wrap items-center gap-2">
             <h3 className="font-semibold">Meeting {fmtDate(m.meetingDate)}</h3>
-            {m.deletedAt && <span className="text-xs text-red-700">deleted {fmtDate(m.deletedAt)}</span>}
+            {m.deletedAt && <span className="text-xs text-bad">deleted {fmtDate(m.deletedAt)}</span>}
             <span className={`text-xs ${muted}`}>
               by {m.createdBy?.name ?? "–"} · next follow-up {fmtDate(m.nextFollowUpDate)}
             </span>
@@ -587,9 +671,9 @@ function Meetings({ d, back, live }: { d: Detail; back: string; live: boolean })
 
 function StatusHistory({ d }: { d: Detail }) {
   return (
-    <ol className="grid gap-2">
+    <ol className={`${card} grid gap-1 p-3`}>
       {d.statusHistory.map((h: Doc) => (
-        <li key={String(h._id)} className="flex flex-wrap items-center gap-2 text-sm">
+        <li key={String(h._id)} className="flex flex-wrap items-center gap-2 rounded-2xl px-3 py-2.5 text-sm hover:bg-vt2">
           <span className={`tabular-nums ${muted}`}>{fmtTime(h.changedAt)}</span>
           {h.fromStatus ? <StatusBadge status={h.fromStatus} /> : <span className={muted}>Created as</span>}
           {h.fromStatus && "→"}
@@ -603,5 +687,9 @@ function StatusHistory({ d }: { d: Detail }) {
 }
 
 function Activity({ d }: { d: Detail }) {
-  return <ActivityList items={d.activity} />;
+  return (
+    <div className={`${card} p-5`}>
+      <ActivityList items={d.activity} />
+    </div>
+  );
 }

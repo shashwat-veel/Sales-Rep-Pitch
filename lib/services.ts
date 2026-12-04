@@ -17,6 +17,7 @@ import {
   User,
 } from "./models.ts";
 import { BUSINESS_STATUSES, NOTE_REQUIRED, parseActionItems, statusLabel } from "./pipeline.ts";
+import type { Pitch } from "./pitch.ts";
 import type { Report } from "./report.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
 import { diff, getOwned, HttpError, isAdmin, recordActivity, requireAuth, requireRole, scope, type Actor, type Id } from "./rbac.ts";
@@ -268,7 +269,7 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
   const me = requireAuth(actor);
   const b = await getOwned(Business, me, id, "Business not found");
   const q = { businessId: b._id, ...scope(me) };
-  const [creators, outreach, proposals, meetings, statusHistory, activity, versions] = await Promise.all([
+  const [creators, outreach, proposals, meetings, statusHistory, activity, versions, pitch] = await Promise.all([
     CreatorRequest.find(q).sort({ createdAt: 1 }).lean(),
     Outreach.find(q).sort({ createdAt: -1 }).lean(),
     Proposal.find(q).sort({ createdAt: -1 }).lean(),
@@ -276,6 +277,7 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
     BusinessStatusHistory.find({ businessId: b._id }).sort({ changedAt: -1, _id: -1 }).populate("changedBy", "name").lean(),
     ActivityLog.find({ businessId: b._id }).sort({ createdAt: -1, _id: -1 }).limit(200).populate("userId", "name").lean(),
     AnalysisOutcome.find({ businessId: b._id, kind: { $in: ["report", "brand_profile"] } }).select("kind version run generatedAt").sort({ version: -1 }).lean(),
+    AnalysisOutcome.findOne({ businessId: b._id, kind: "pitch_summary" }).sort({ version: -1 }).populate("generatedBy", "name").lean(),
   ]);
   await b.populate("ownerId", "name email");
   return {
@@ -288,6 +290,7 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
     activity,
     runs: versions.filter((v) => v.kind === "report").map((v) => ({ run: v.run, generatedAt: v.generatedAt })),
     profileVersions: versions.filter((v) => v.kind === "brand_profile").map((v) => ({ version: v.version, run: v.run, generatedAt: v.generatedAt })),
+    pitch,
   };
 }
 
@@ -301,9 +304,53 @@ export async function getOutcomes(actor: Actor | null, businessId: unknown, opt:
   const pv = Number(opt.profileVersion);
   const [profile, analysis] = await Promise.all([
     AnalysisOutcome.findOne({ businessId: b._id, kind: "brand_profile", ...(pv ? { version: pv } : {}) }).sort({ version: -1 }).lean(),
-    run ? AnalysisOutcome.find({ businessId: b._id, run, kind: { $ne: "brand_profile" } }).sort({ kind: 1, subject: 1 }).lean() : [],
+    run ? AnalysisOutcome.find({ businessId: b._id, run, kind: { $ne: "brand_profile" } }).sort({ kind: 1, subject: 1 }).populate("generatedBy", "name").lean() : [],
   ]);
   return { latestRun: b.analysisRuns, run, profile, analysis };
+}
+
+type Outcome = { kind: string; data?: unknown };
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Data = any;
+
+/** Rebuilds the Report one analysis run was saved from (see saveAnalysis). */
+export function reportFromOutcomes(analysis: Outcome[]): Report {
+  const pick = (kind: string) => analysis.find((x) => x.kind === kind)?.data as Data;
+  return {
+    brand: pick("what_works")?.analysis ?? null,
+    competitors: analysis.filter((x) => x.kind === "competitor" && (x.data as Data)?.analysis).map((x) => (x.data as Data).analysis),
+    failed: pick("report")?.failed ?? [],
+    creators: pick("creator_suggestions")?.creators ?? [],
+    nicheTags: pick("report")?.nicheTags ?? [],
+  };
+}
+
+/** Saves Gemini's talking points for one analysis run as a new pitch_summary version. */
+export async function savePitch(actor: Actor | null, businessId: unknown, run: number, pitch: Pitch & { model: string }) {
+  const me = requireAuth(actor);
+  const b = await getOwned(Business, me, businessId, "Business not found");
+  if (b.deletedAt) throw bad("This business was deleted");
+  if (!(run >= 1 && run <= b.analysisRuns)) throw bad("Run an analysis first");
+  const version = (await nextVersions(b._id))("pitch_summary");
+  const doc = await AnalysisOutcome.create({
+    kind: "pitch_summary",
+    subject: "",
+    version,
+    run,
+    ownerId: b.ownerId,
+    businessId: b._id,
+    generatedAt: new Date(),
+    generatedBy: me.id,
+    data: { summary: pitch.summary, talkingPoints: pitch.talkingPoints, gap: pitch.gap, creatorAngle: pitch.creatorAngle, model: pitch.model },
+  });
+  await recordActivity(me, {
+    action: "pitch.generated",
+    entityType: "business",
+    entityId: b._id,
+    businessId: b._id,
+    summary: `Wrote talking points v${version} for @${b.brand} (run ${run}, ${pitch.model})`,
+  });
+  return doc.toObject();
 }
 
 async function nextVersions(businessId: Id) {
