@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import mongoose, { isValidObjectId } from "mongoose";
-import { parseHandles } from "./analyze.ts";
+import { analyzeAccount, parseHandles } from "./analyze.ts";
 import { extractBrandKit } from "./brandkit.ts";
+import { classifyPosts } from "./classifier.ts";
+import { fetchAccount } from "./instagram.ts";
 import type { CheckedIdea, CompetitorInputs } from "./competitors.ts";
 import { listLeads as fetchLeads } from "./leads.ts";
 import { pitchFacts } from "./pitch.ts";
@@ -287,10 +289,16 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
     AnalysisOutcome.findOne({ businessId: b._id, kind: "competitor_suggestions" }).sort({ version: -1 }).populate("generatedBy", "name").lean(),
   ]);
   await b.populate("ownerId", "name email");
-  const recommendations = await recommendCreators(me, b._id).catch(() => ({ keywords: [], items: [] as Record<string, unknown>[] }));
+  // Prefer the saved, IG-enriched recommendations; otherwise show the fast live niche match.
+  const recDoc = await AnalysisOutcome.findOne({ businessId: b._id, kind: "creator_recommendations" }).sort({ version: -1 }).lean();
+  const recommendations = recDoc?.data
+    ? { ...recDoc.data, enriched: true, generatedAt: recDoc.generatedAt }
+    : { ...(await recommendCreators(me, b._id).catch(() => ({ keywords: [], items: [] as Record<string, unknown>[] }))), enriched: false };
+  const postClassification = await AnalysisOutcome.findOne({ businessId: b._id, kind: "post_classification" }).sort({ version: -1 }).populate("generatedBy", "name").lean();
   return {
     business: b.toObject(),
     recommendations,
+    postClassification,
     creators,
     outreach,
     proposals,
@@ -595,7 +603,14 @@ export async function recommendCreators(actor: Actor | null, businessId: unknown
   const kw = new Set<string>();
   for (const k of (kit?.data?.keywords as string[] | undefined) ?? []) kw.add(String(k).toLowerCase());
   for (const w of str(b.niche).toLowerCase().split(/[^a-z0-9]+/)) if (w.length > 2) kw.add(w);
-  const keywords = [...kw].slice(0, 20);
+  // Drop keywords that are really the business's or a competitor's own name/handle, not a niche signal.
+  const exclude = new Set<string>();
+  for (const h of [b.brand, ...((b.competitors as string[] | undefined) ?? [])]) {
+    const hl = String(h).toLowerCase();
+    exclude.add(hl.replace(/[^a-z0-9]/g, ""));
+    for (const w of hl.split(/[^a-z0-9]+/)) if (w.length > 2) exclude.add(w);
+  }
+  const keywords = [...kw].filter((k) => !exclude.has(k)).slice(0, 20);
   if (keywords.length === 0) return { keywords, items: [] as Record<string, unknown>[] };
   try {
     const items = await mongoose.connection
@@ -606,7 +621,7 @@ export async function recommendCreators(actor: Actor | null, businessId: unknown
         { $addFields: { matches: { $size: "$matched" } } },
         { $sort: { matches: -1, followers: -1 } },
         { $limit: limit },
-        { $project: { _id: 0, handle: 1, fullName: 1, followers: 1, avatarUrl: 1, matched: 1, matches: 1 } },
+        { $project: { _id: 0, handle: 1, fullName: 1, followers: 1, avatarUrl: 1, matched: 1, matches: 1, collabCount: 1 } },
       ])
       .toArray();
     return { keywords, items };
@@ -614,6 +629,83 @@ export async function recommendCreators(actor: Actor | null, businessId: unknown
     // Replica not synced yet — recommend nothing rather than fail.
     return { keywords, items: [] as Record<string, unknown>[] };
   }
+}
+
+/** Enriches the niche-matched creators with live Instagram data (engagement, avatar) and saves them as a version. */
+export async function saveRecommendations(actor: Actor | null, businessId: unknown) {
+  const me = requireAuth(actor);
+  const b = await getOwned(Business, me, businessId, "Business not found");
+  if (b.deletedAt) throw bad("This business was deleted");
+  const { keywords, items } = await recommendCreators(me, b._id, 12);
+  if (keywords.length === 0) throw bad("Set a niche or extract the brand toolkit first, then recommend creators.");
+  if (items.length === 0) throw bad("No creators in the Veel pool match this niche yet.");
+  // Live Instagram engagement/avatar for the matched handles (cached per handle).
+  const enriched = await Promise.all(
+    items.map(async (c) => {
+      const handle = c.handle as string;
+      const r = await fetchAccount(handle);
+      if (!r.ok) return { ...c, engagementRate: null, igFollowers: null };
+      const p = analyzeAccount(r.account);
+      return { ...c, engagementRate: p.engagementRate, igFollowers: p.followers, avatarUrl: p.avatar ?? c.avatarUrl, fullName: p.name ?? c.fullName };
+    }),
+  );
+  // Best engagement first among the niche matches.
+  enriched.sort((x, y) => (y.engagementRate ?? -1) - (x.engagementRate ?? -1));
+  const version = (await nextVersions(b._id))("creator_recommendations");
+  const o = await AnalysisOutcome.create({
+    ownerId: b.ownerId,
+    businessId: b._id,
+    kind: "creator_recommendations",
+    version,
+    run: null,
+    data: { keywords, items: enriched },
+    generatedAt: new Date(),
+    generatedBy: me.id,
+  });
+  await recordActivity(me, {
+    action: "creators.recommended",
+    entityType: "analysis_outcome",
+    entityId: o._id,
+    businessId: b._id,
+    summary: `Recommended ${enriched.length} creators for @${b.brand} from the Veel pool (niche: ${keywords.slice(0, 5).join(", ")})`,
+  });
+  return o;
+}
+
+/** Classifies the business's notable posts (theme/product/collab) with the LLM and saves them as a version. */
+export async function classifyBrandPosts(actor: Actor | null, businessId: unknown) {
+  const me = requireAuth(actor);
+  const b = await getOwned(Business, me, businessId, "Business not found");
+  if (b.deletedAt) throw bad("This business was deleted");
+  const o = await getOutcomes(actor, b._id, {});
+  if (!o.run) throw bad("Run an analysis first, then classify posts.");
+  const brand = reportFromOutcomes(o.analysis).brand;
+  const posts = (brand?.aboveNormal ?? []).slice(0, 15);
+  if (posts.length === 0) throw bad("No above-normal posts to classify in the latest run.");
+  const { tags, model } = await classifyPosts(posts.map((p) => ({ caption: p.caption, format: p.format })));
+  const items = posts.map((p, i) => ({ format: p.format, lift: p.lift, interactions: p.interactions, permalink: p.permalink, caption: p.caption.slice(0, 200), ...tags[i] }));
+  const counts = new Map<string, number>();
+  for (const t of tags) if (t.theme) counts.set(t.theme, (counts.get(t.theme) ?? 0) + 1);
+  const themes = [...counts].sort((x, y) => y[1] - x[1]).map(([theme, count]) => ({ theme, count }));
+  const version = (await nextVersions(b._id))("post_classification");
+  const doc = await AnalysisOutcome.create({
+    ownerId: b.ownerId,
+    businessId: b._id,
+    kind: "post_classification",
+    version,
+    run: o.run,
+    data: { items, themes, model },
+    generatedAt: new Date(),
+    generatedBy: me.id,
+  });
+  await recordActivity(me, {
+    action: "posts.classified",
+    entityType: "analysis_outcome",
+    entityId: doc._id,
+    businessId: b._id,
+    summary: `Classified ${items.length} posts of @${b.brand} (themes: ${themes.slice(0, 4).map((t) => t.theme).join(", ")})`,
+  });
+  return doc;
 }
 
 // ---------------------------------------------------------------- meeting minutes

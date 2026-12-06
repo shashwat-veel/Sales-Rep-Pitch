@@ -25,6 +25,8 @@ const OPS: Record<string, (a: Actor | null, f: Fields) => Promise<unknown>> = {
   "meeting.update": (a, f) => s.updateMeeting(a, f.meetingId, f),
   "meeting.delete": (a, f) => s.deleteMeeting(a, f.meetingId),
   "creator.add": (a, f) => s.addCreator(a, f.id, f),
+  "creators.recommend": (a, f) => s.saveRecommendations(a, f.id),
+  "posts.classify": (a, f) => s.classifyBrandPosts(a, f.id),
   "creator.status": (a, f) => s.setCreatorStatus(a, f.creatorId, f.status),
   "creator.remove": (a, f) => s.removeCreator(a, f.creatorId),
   "creator.submit": (a, f) => s.submitToDataTeam(a, f.id),
