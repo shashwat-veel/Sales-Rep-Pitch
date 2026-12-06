@@ -1,8 +1,8 @@
-import Image from "next/image";
 import type { Analysis } from "@/lib/analyze";
 import { engagementBenchmark } from "@/lib/benchmark";
 import type { Report } from "@/lib/report";
 import { mutate } from "./actions";
+import { Icon } from "./ui";
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 const pct = (x: number | null) => (x == null ? "–" : `${(x * 100).toFixed(2)}%`);
@@ -49,7 +49,7 @@ export function ReportView({ r, brand, competitors, businessId, shortlisted }: {
           </Section>
 
           <Section title="Posts with above-normal engagement" note="More than 1.5× the account's average likes + comments.">
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid gap-8">
               {accounts.map((a) => (
                 <TopPosts key={a.username} a={a} />
               ))}
@@ -91,7 +91,8 @@ export function ReportView({ r, brand, competitors, businessId, shortlisted }: {
 
 export function Section({ title, note, action, children }: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-[20px] border border-line bg-card p-6 shadow-sh">
+    // Tables inside a section card keep their border but drop their own shadow.
+    <section className="rounded-[20px] border border-line bg-card p-6 shadow-sh [&_[data-table]]:shadow-none">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{title}</h2>
@@ -104,11 +105,17 @@ export function Section({ title, note, action, children }: { title: string; note
   );
 }
 
-function Avatar({ src, size }: { src?: string; size: number }) {
-  return src ? (
-    <Image src={src} alt="" width={size} height={size} className="shrink-0 rounded-full bg-vt" />
-  ) : (
-    <span style={{ width: size, height: size }} className="inline-block shrink-0 rounded-full bg-vt" />
+/** Profile photo over the account's initial. Instagram photo URLs expire; a failed background image just shows the letter. */
+function Avatar({ src, size, name }: { src?: string; size: number; name: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{ width: size, height: size, fontSize: size * 0.42 }}
+      className="relative flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-vt font-semibold text-vtx"
+    >
+      {name.replace(/^@/, "").charAt(0).toUpperCase()}
+      {src && <span style={{ backgroundImage: `url("${src.replace(/"/g, "%22")}")` }} className="absolute inset-0 bg-cover bg-center" />}
+    </span>
   );
 }
 
@@ -123,7 +130,7 @@ function AccountCard({ a, isBrand }: { a: Analysis; isBrand: boolean }) {
   return (
     <div className={`rounded-2xl border p-4 ${isBrand ? "border-[1.5px] border-v bg-linear-to-b from-vt to-card" : "border-line"}`}>
       <div className="flex items-center gap-3">
-        <Avatar src={a.avatar} size={44} />
+        <Avatar src={a.avatar} size={44} name={a.username} />
         <div className="min-w-0">
           <a href={ig(a.username)} target="_blank" rel="noreferrer" className="block truncate font-semibold hover:underline">
             @{a.username}
@@ -202,39 +209,68 @@ function FormatMatrix({ accounts, brand }: { accounts: Analysis[]; brand: string
   );
 }
 
+/** Shown up to the cap; small counts stay exact ("352", not "351.8"). */
+const count = (n: number) => compact.format(n < 1000 ? Math.round(n) : n);
+
 function TopPosts({ a }: { a: Analysis }) {
-  const posts = a.aboveNormal.slice(0, 5);
+  const posts = a.aboveNormal.slice(0, 6);
   return (
-    <div>
-      <h3 className="mb-2 font-semibold">@{a.username}</h3>
+    <div className="grid gap-3.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <Avatar src={a.avatar} size={32} name={a.username} />
+        <a href={ig(a.username)} target="_blank" rel="noreferrer" className="font-semibold hover:text-vtx">
+          @{a.username}
+        </a>
+        <span className="text-[13px] text-muted tabular-nums">
+          {a.aboveNormal.length} of {a.postsAnalysed} posts above normal · a typical post gets {count(a.avgInteractions)} likes + comments
+        </span>
+      </div>
       {posts.length === 0 ? (
-        <p className="text-sm text-muted">No post stands out; engagement is even across recent posts.</p>
+        <div className="rounded-[14px] border-[1.5px] border-dashed border-line2 p-4 text-center text-[13px] text-muted">
+          No post stands out; engagement is even across recent posts.
+        </div>
       ) : (
-        <ol className="grid gap-2">
+        <ol className="grid grid-cols-[repeat(auto-fill,minmax(330px,1fr))] gap-4">
           {posts.map((p, i) => (
-            <li key={p.permalink ?? i} className="rounded-[14px] border border-line bg-card p-3.5">
-              <div className="flex flex-wrap items-center gap-2 text-sm">
+            <li key={p.permalink ?? i} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
+              <div className="flex items-center gap-2.5 text-sm whitespace-nowrap">
                 <span className="rounded-full bg-vt px-2.5 py-0.5 text-xs font-medium text-vtx">{p.format}</span>
-                <span className="font-semibold tabular-nums text-ok">{lift(p.lift)} average</span>
-                <span className="tabular-nums text-muted">{compact.format(p.interactions)} interactions</span>
-                {p.paid && <span className="text-xs text-muted">paid tag</span>}
+                <span className="font-semibold text-ok tabular-nums">{lift(p.lift)} average</span>
+                <span className="min-w-0 truncate text-muted tabular-nums" title="Likes + comments">
+                  {count(p.interactions)}
+                </span>
+                {p.paid && <span className="rounded-full bg-wb px-2.5 py-0.5 text-xs font-medium text-w">Paid</span>}
                 {p.permalink && (
-                  <a href={p.permalink} target="_blank" rel="noreferrer" className="ml-auto text-xs font-semibold text-vtx hover:underline">
-                    Open post
+                  <a
+                    href={p.permalink}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Open post on Instagram"
+                    aria-label="Open post on Instagram"
+                    className="ml-auto flex size-8 shrink-0 items-center justify-center rounded-full border border-line2 text-ink2 hover:border-v hover:text-vtx"
+                  >
+                    <Icon name="ext" size={15} />
                   </a>
                 )}
               </div>
-              {p.caption && <p className="mt-1 line-clamp-2 text-sm text-muted">{p.caption}</p>}
-              {p.permalink && (
-                <iframe
-                  src={igEmbed(p.permalink)}
-                  title={`Post by @${a.username}`}
-                  loading="lazy"
-                  height={560}
-                  allow="encrypted-media; picture-in-picture; fullscreen"
-                  allowFullScreen
-                  className="mt-2 w-full overflow-hidden rounded-[14px] border border-line bg-sunk"
-                />
+              <p className={`line-clamp-2 min-h-[2lh] text-sm ${p.caption ? "text-muted" : "text-muted italic"}`}>{p.caption || "No caption"}</p>
+              {/* Instagram's embed is ~540px tall with its header and footer; the frame shows the media and lets it scroll. */}
+              {p.permalink ? (
+                <div className="mt-auto h-[460px] overflow-hidden rounded-xl border border-line bg-sunk">
+                  <iframe
+                    src={igEmbed(p.permalink)}
+                    title={`Post by @${a.username}`}
+                    loading="lazy"
+                    allow="encrypted-media; picture-in-picture; fullscreen"
+                    allowFullScreen
+                    className="h-full w-full"
+                  />
+                </div>
+              ) : (
+                <div className="mt-auto flex items-center gap-2.5 rounded-xl border-[1.5px] border-dashed border-line2 px-3.5 py-3 text-[13px] text-muted">
+                  <Icon name="alert" size={16} />
+                  No preview: Instagram didn&apos;t return a link for this post.
+                </div>
               )}
             </li>
           ))}
@@ -426,7 +462,7 @@ function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand:
             <tr key={c.handle} className="border-t border-line align-top">
               <td className="px-3 py-2">
                 <div className="flex items-center gap-2">
-                  <Avatar src={c.profile?.avatar} size={32} />
+                  <Avatar src={c.profile?.avatar} size={32} name={c.handle} />
                   <div className="min-w-0">
                     <span className="flex items-center gap-1.5">
                       <a href={ig(c.handle)} target="_blank" rel="noreferrer" className="font-medium hover:underline">

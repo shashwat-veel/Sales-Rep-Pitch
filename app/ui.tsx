@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Children } from "react";
 import { statusLabel } from "@/lib/pipeline";
 
 export const input =
@@ -15,8 +16,44 @@ export const muted = "text-muted";
 export const card = "rounded-[20px] border border-line bg-card shadow-sh";
 export const pill = "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-0.5 text-xs font-medium leading-normal";
 export const cap = "text-xs font-medium text-muted";
+/** Dot / bar colour per pipeline stage (Pipeline board, table and Analytics). */
+export const STAGE_COLOR: Record<string, string> = {
+  new: "#9D9AC6",
+  researching: "#4119F4",
+  creators_lined_up: "#0E7490",
+  proposal_sent: "#7A4B00",
+  meeting_scheduled: "#B45309",
+  negotiation: "#B4234A",
+  won: "#15803D",
+  lost: "#BE123C",
+  on_hold: "#64637E",
+};
+
+/** Pill-shaped filter dropdown; add `pillOn` when it holds a non-default value. */
+export const pillSelect = "min-h-10 cursor-pointer rounded-full border border-line2 bg-card px-3.5 text-sm font-medium";
+export const pillOn = "border-v bg-vt text-vtx";
+
+/** "Date" pill that opens From / To date fields (names `from` and `to`). */
+export function DateRangePill({ label: text = "Date", from, to }: { label?: string; from?: string; to?: string }) {
+  return (
+    <details className="relative">
+      <summary className={`${pillSelect} flex list-none items-center ${from || to ? pillOn : ""}`}>{text}</summary>
+      <div className={`${card} absolute z-20 mt-2 grid w-64 gap-3 p-4`}>
+        <label className={label}>
+          From
+          <input type="date" name="from" defaultValue={from} className={smallInput} />
+        </label>
+        <label className={label}>
+          To
+          <input type="date" name="to" defaultValue={to} className={smallInput} />
+        </label>
+      </div>
+    </details>
+  );
+}
+
 /** Page width and padding shared by every page. */
-export const page = "mx-auto w-full max-w-[1240px] px-4 pt-8 pb-16 sm:px-[4vw]";
+export const page = "mx-auto w-full max-w-[1240px] px-4 pt-8 pb-16 sm:px-8";
 
 type D = Date | string | null | undefined;
 export const fmtDate = (d: D) => (d ? new Date(d).toISOString().slice(0, 10) : "–");
@@ -96,9 +133,13 @@ export function Pager({ path, params, page, pages, total }: { path: string; para
   );
 }
 
-export function Table({ head, children, minWidth = 720 }: { head: string[]; children: React.ReactNode; minWidth?: number }) {
+/** Card table. Inside a Section it loses its shadow (see Section); with no rows it shows `empty` instead. */
+export function Table({ head, children, minWidth = 720, flat, empty = "Nothing here yet." }: { head: string[]; children: React.ReactNode; minWidth?: number; flat?: boolean; empty?: string }) {
+  if (Children.count(children) === 0) {
+    return <div className="rounded-[14px] border-[1.5px] border-dashed border-line2 p-5 text-center text-[13px] text-muted">{empty}</div>;
+  }
   return (
-    <div className={`${card} overflow-x-auto`}>
+    <div data-table="" className={`${flat ? "rounded-2xl border border-line bg-card" : card} overflow-x-auto`}>
       <table className="w-full text-sm" style={{ minWidth }}>
         <thead className="text-left text-xs text-muted">
           <tr>
@@ -130,30 +171,72 @@ export function Op({ op, back, ...ids }: { op: string; back: string } & Record<s
 
 export const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
+/** "4 Dec 2026, 05:13" in UTC: shorter than fmtTime for feeds. */
+export const fmtShort = (d: D) =>
+  d ? new Date(d).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) : "–";
+
+// Icon per area of the app, from the action's prefix (business.updated → business).
+const ACTION_ICON: Record<string, IconName> = {
+  business: "board",
+  analysis: "chart",
+  brand_profile: "doc",
+  brandkit: "spark",
+  pitch: "spark",
+  competitors: "spark",
+  meeting: "cal",
+  creator: "users",
+  outreach: "ext",
+  proposal: "doc",
+  user: "user",
+  auth: "shield",
+};
+
+/** Activity feed (Moderator V3 style): icon tile, who did what, then when and the action name. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function ActivityList({ items, showUser = true }: { items: any[]; showUser?: boolean }) {
   if (items.length === 0) return <p className={`text-sm ${muted}`}>No activity yet.</p>;
   return (
-    <ol className="grid gap-2">
+    <ol className="grid">
       {items.map((a) => (
-        <li key={String(a._id)} className="text-sm">
-          <span className={`tabular-nums ${muted}`}>{fmtTime(a.createdAt)}</span> {showUser && <span className="font-medium">{a.userId?.name ?? "–"}</span>}{" "}
-          {a.summary} <span className={`${pill} bg-vt text-vtx`}>{a.action}</span>
+        <li key={String(a._id)} className="flex items-start gap-3 border-t border-line py-3.5 first:border-t-0 first:pt-0 last:pb-0">
+          <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-sunk text-ink2">
+            <Icon name={ACTION_ICON[String(a.action).split(".")[0]] ?? "activity"} size={15} />
+          </span>
+          <div className="min-w-0 text-sm">
+            <p>
+              {showUser && <b className="font-semibold">{a.userId?.name ?? "–"} </b>}
+              {a.summary}
+            </p>
+            <p className="mt-0.5 text-xs text-muted">
+              {fmtShort(a.createdAt)} · {a.action}
+            </p>
+          </div>
         </li>
       ))}
     </ol>
   );
 }
 
+/** Role pill: Super admin is dark, sales reps are light (as on the V3 Team page). */
+export function RoleTag({ role }: { role: string }) {
+  const admin = role === "super_admin";
+  return (
+    <span className={`${pill} ${admin ? "bg-ink text-bg" : "border border-line2 bg-off text-ink2"}`}>
+      <Icon name={admin ? "shield" : "user"} size={12} />
+      {admin ? "Super admin" : "Sales rep"}
+    </span>
+  );
+}
+
 const SWATCH = ["#4119F4", "#B4234A", "#040231", "#2F6B4F", "#7A4B00", "#0E7490"];
-/** Rounded square with the first letter of a name; colour is stable per name. */
-export function Initial({ name, size = 40 }: { name: string; size?: number }) {
+/** Rounded square (businesses) or circle (`round`, people) with the first letter of a name; colour is stable per name. */
+export function Initial({ name, size = 40, round }: { name: string; size?: number; round?: boolean }) {
   const n = [...name].reduce((h, c) => h + c.charCodeAt(0), 0);
   return (
     <span
       aria-hidden="true"
       style={{ width: size, height: size, background: SWATCH[n % SWATCH.length], fontSize: size * 0.42 }}
-      className="flex shrink-0 items-center justify-center rounded-[30%] font-semibold text-white"
+      className={`flex shrink-0 items-center justify-center font-semibold text-white ${round ? "rounded-full" : "rounded-[30%]"}`}
     >
       {name.replace(/^@/, "").charAt(0).toUpperCase() || "?"}
     </span>
