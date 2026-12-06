@@ -3,7 +3,8 @@ import mongoose, { isValidObjectId } from "mongoose";
 import { analyzeAccount, parseHandles } from "./analyze.ts";
 import { extractBrandKit } from "./brandkit.ts";
 import { classifyPosts } from "./classifier.ts";
-import { fetchAccount } from "./instagram.ts";
+import { fetchCompanySignals } from "./signals.ts";
+import { generateMeetingEmail } from "./meetingemail.ts";
 import type { CheckedIdea, CompetitorInputs } from "./competitors.ts";
 import { listLeads as fetchLeads } from "./leads.ts";
 import { pitchFacts } from "./pitch.ts";
@@ -295,10 +296,12 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
     ? { ...recDoc.data, enriched: true, generatedAt: recDoc.generatedAt }
     : { ...(await recommendCreators(me, b._id).catch(() => ({ keywords: [], items: [] as Record<string, unknown>[] }))), enriched: false };
   const postClassification = await AnalysisOutcome.findOne({ businessId: b._id, kind: "post_classification" }).sort({ version: -1 }).populate("generatedBy", "name").lean();
+  const companySignals = await AnalysisOutcome.findOne({ businessId: b._id, kind: "company_signals" }).sort({ version: -1 }).populate("generatedBy", "name").lean();
   return {
     business: b.toObject(),
     recommendations,
     postClassification,
+    companySignals,
     creators,
     outreach,
     proposals,
@@ -643,6 +646,7 @@ export async function saveRecommendations(actor: Actor | null, businessId: unkno
   const enriched = await Promise.all(
     items.map(async (c) => {
       const handle = c.handle as string;
+      const { fetchAccount } = await import("./instagram.ts"); // lazy: keeps next/cache out of node --test
       const r = await fetchAccount(handle);
       if (!r.ok) return { ...c, engagementRate: null, igFollowers: null };
       const p = analyzeAccount(r.account);
@@ -708,6 +712,71 @@ export async function classifyBrandPosts(actor: Actor | null, businessId: unknow
   return doc;
 }
 
+/**
+ * Pipeline analytics for the team (admins) or the rep (members): current status distribution, how many businesses
+ * entered each status per month (from the status history), and the creator-outreach funnel.
+ */
+/** Pulls recent company signals (funding, launches, news) with grounded web search and saves them as a version. */
+export async function fetchBusinessSignals(actor: Actor | null, businessId: unknown) {
+  const me = requireAuth(actor);
+  const b = await getOwned(Business, me, businessId, "Business not found");
+  if (b.deletedAt) throw bad("This business was deleted");
+  const signals = await fetchCompanySignals({ name: b.name, brand: b.brand, website: b.website, niche: b.niche });
+  const version = (await nextVersions(b._id))("company_signals");
+  const o = await AnalysisOutcome.create({
+    ownerId: b.ownerId,
+    businessId: b._id,
+    kind: "company_signals",
+    version,
+    run: null,
+    data: signals,
+    generatedAt: new Date(),
+    generatedBy: me.id,
+  });
+  await recordActivity(me, {
+    action: "signals.fetched",
+    entityType: "analysis_outcome",
+    entityId: o._id,
+    businessId: b._id,
+    summary: `Pulled company signals for @${b.brand} (${signals.sources.length} sources) with ${signals.model}`,
+  });
+  return o;
+}
+
+export async function pipelineAnalytics(actor: Actor | null) {
+  const me = requireAuth(actor);
+  const [businesses, history, creators] = await Promise.all([
+    Business.find({ ...scope(me), deletedAt: null }).select("status").lean(),
+    BusinessStatusHistory.find(scope(me)).select("toStatus changedAt").lean(),
+    CreatorRequest.find({ ...scope(me), deletedAt: null }).select("status").lean(),
+  ]);
+  const tally = <T>(rows: T[], key: (r: T) => string) => {
+    const m = new Map<string, number>();
+    for (const r of rows) m.set(key(r), (m.get(key(r)) ?? 0) + 1);
+    return m;
+  };
+  const byStatusMap = tally(businesses, (b) => b.status);
+  const creatorMap = tally(creators, (c) => c.status);
+  // month (YYYY-MM) -> status -> count of businesses that entered that status that month
+  const months = new Map<string, Map<string, number>>();
+  for (const h of history) {
+    const m = new Date(h.changedAt).toISOString().slice(0, 7);
+    const row = months.get(m) ?? new Map<string, number>();
+    row.set(h.toStatus, (row.get(h.toStatus) ?? 0) + 1);
+    months.set(m, row);
+  }
+  const enteredByMonth = [...months.entries()]
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .slice(0, 12)
+    .map(([month, row]) => ({ month, counts: Object.fromEntries(row) as Record<string, number> }));
+  return {
+    total: businesses.length,
+    byStatus: BUSINESS_STATUSES.map((status) => ({ status, n: byStatusMap.get(status) ?? 0 })),
+    creatorFunnel: CREATOR_STATUSES.map((status) => ({ status, n: creatorMap.get(status) ?? 0 })),
+    enteredByMonth,
+  };
+}
+
 // ---------------------------------------------------------------- meeting minutes
 
 function toDate(v: unknown, what: string): Date | null | undefined {
@@ -738,6 +807,7 @@ function meetingFields(input: Record<string, unknown>) {
             done: Boolean(i.done),
           })).filter((i) => i.text),
     nextFollowUpDate: toDate(input.nextFollowUpDate, "follow-up date"),
+    recordingLink: input.recordingLink === undefined ? undefined : str(input.recordingLink),
   };
 }
 
@@ -792,6 +862,33 @@ export async function updateMeeting(actor: Actor | null, id: unknown, input: Rec
     summary: `Edited the ${day(m.meetingDate)} meeting minutes: ${Object.keys(d.after).join(", ")}`,
     before: d.before,
     after: d.after,
+  });
+  return m;
+}
+
+/** Drafts a post-meeting recap email from the meeting's minutes and saves it on the meeting. */
+export async function draftMeetingEmail(actor: Actor | null, id: unknown) {
+  const me = requireAuth(actor);
+  const m = await getOwned(MeetingNote, me, id, "Meeting not found");
+  if (m.deletedAt) throw bad("This meeting was deleted");
+  const b = await getOwned(Business, me, m.businessId, "Business not found");
+  const email = await generateMeetingEmail({
+    business: b.name || b.brand,
+    meetingDate: m.meetingDate,
+    attendees: m.attendees,
+    summary: m.summary,
+    decisions: m.decisions,
+    actionItems: (m.actionItems ?? []).map((a: { text?: string }) => a.text).filter(Boolean),
+    nextFollowUpDate: m.nextFollowUpDate,
+  });
+  m.recapEmail = `Subject: ${email.subject}\n\n${email.body}`;
+  await m.save();
+  await recordActivity(me, {
+    action: "meeting.email_drafted",
+    entityType: "meeting_note",
+    entityId: m._id,
+    businessId: b._id,
+    summary: `Drafted a recap email for the ${new Date(m.meetingDate).toISOString().slice(0, 10)} meeting with @${b.brand}`,
   });
   return m;
 }

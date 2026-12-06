@@ -14,6 +14,7 @@ export async function UserBar() {
   const links: [string, string, IconName][] = [
     ["/businesses", "Pipeline", "board"],
     ["/leads", "Leads", "briefcase"],
+    ["/analytics", "Analytics", "chart"],
   ];
   if (admin) links.push(["/admin", "Dashboard", "chart"], ["/admin/members", "Team", "users"], ["/admin/activity", "Activity", "activity"]);
   const initials = user.name
