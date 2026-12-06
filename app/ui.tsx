@@ -230,15 +230,17 @@ export function RoleTag({ role }: { role: string }) {
 
 const SWATCH = ["#4119F4", "#B4234A", "#040231", "#2F6B4F", "#7A4B00", "#0E7490"];
 /** Rounded square (businesses) or circle (`round`, people) with the first letter of a name; colour is stable per name. */
-export function Initial({ name, size = 40, round }: { name: string; size?: number; round?: boolean }) {
+/** Coloured initial; with `src`, the picture covers it (and the initial shows if the link has expired). */
+export function Initial({ name, size = 40, round, src }: { name: string; size?: number; round?: boolean; src?: string | null }) {
   const n = [...name].reduce((h, c) => h + c.charCodeAt(0), 0);
   return (
     <span
       aria-hidden="true"
       style={{ width: size, height: size, background: SWATCH[n % SWATCH.length], fontSize: size * 0.42 }}
-      className={`flex shrink-0 items-center justify-center font-semibold text-white ${round ? "rounded-full" : "rounded-[30%]"}`}
+      className={`relative flex shrink-0 items-center justify-center overflow-hidden font-semibold text-white ${round ? "rounded-full" : "rounded-[30%]"}`}
     >
       {name.replace(/^@/, "").charAt(0).toUpperCase() || "?"}
+      {src && <span style={{ backgroundImage: `url("${src.replace(/"/g, "%22")}")` }} className="absolute inset-0 bg-cover bg-center" />}
     </span>
   );
 }
@@ -264,6 +266,7 @@ const ICONS = {
   alert: "M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0zM12 9v4M12 17h.01",
   check: "M20 6 9 17l-5-5",
   briefcase: "M4 7h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zM16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2M2 13h20",
+  play: "M8 5.5v13l10.5-6.5z",
   ext: "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6",
   up: "M18 15l-6-6-6 6",
   doc: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h5",
