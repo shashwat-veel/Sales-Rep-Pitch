@@ -18,7 +18,6 @@ export type SourceResult = { source: SourceId; ok: boolean; error: string; leads
 
 /** Attribution links are required by Remotive's and Remote OK's API terms; keep them visible wherever leads are shown. */
 export const SOURCES = [
-  { id: "upwork", label: "Upwork", home: "https://www.upwork.com" },
   { id: "remotive", label: "Remotive", home: "https://remotive.com" },
   { id: "remoteok", label: "Remote OK", home: "https://remoteok.com" },
   { id: "arbeitnow", label: "Arbeitnow", home: "https://www.arbeitnow.com" },
@@ -175,48 +174,7 @@ async function himalayas(f: F): Promise<Found[]> {
   });
 }
 
-// shortcut: Upwork's GraphQL schema docs were not reachable when this was written (HTTP 403), so this query and its field
-// names are unverified. Endpoint and token URL are from Upwork's official SDK. Check against the API explorer once you have keys.
-const UPWORK_QUERY = `query ($filter: MarketplaceJobPostingsSearchFilter) {
-  marketplaceJobPostingsSearch(marketPlaceJobFilter: $filter, searchType: USER_JOBS_SEARCH, sortAttributes: [{ field: RECENCY }]) {
-    edges { node { id ciphertext title description createdDateTime amount { displayValue } client { companyName } } }
-  }
-}`;
-
-/** Upwork: official GraphQL API. Needs an OAuth2 access token (UPWORK_ACCESS_TOKEN) from an approved Upwork API key. */
-async function upwork(f: F, env: Record<string, string | undefined>): Promise<Found[]> {
-  const token = env.UPWORK_ACCESS_TOKEN;
-  if (!token) throw new Error("Not set up: add UPWORK_ACCESS_TOKEN (Upwork API key, OAuth2) to .env.local");
-  const body = await getJson(f, "https://api.upwork.com/graphql", {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${token}`,
-      ...(env.UPWORK_TENANT_ID ? { "X-Upwork-API-TenantId": env.UPWORK_TENANT_ID } : {}),
-    },
-    body: JSON.stringify({ query: UPWORK_QUERY, variables: { filter: { searchExpression_eq: "UGC", pagination_eq: { after: "0", first: 50 } } } }),
-  });
-  if (body?.errors?.length) throw new Error(`Upwork: ${body.errors[0].message}`);
-  return ((body?.data?.marketplaceJobPostingsSearch?.edges ?? []) as Raw[]).map(({ node }) => {
-    const j = (node ?? {}) as Raw;
-    const client = (j.client ?? {}) as Raw;
-    const amount = (j.amount ?? {}) as Raw;
-    return {
-      source: "upwork" as const,
-      id: s(j.id),
-      title: s(j.title),
-      company: s(client.companyName) || "Upwork client",
-      url: j.ciphertext ? `https://www.upwork.com/jobs/${s(j.ciphertext)}` : "https://www.upwork.com/nx/search/jobs/?q=UGC",
-      postedAt: isoOrNull(j.createdDateTime),
-      snippet: snip(s(j.description)),
-      pay: s(amount.displayValue),
-      _text: `${s(j.title)} ${s(j.description)}`,
-    };
-  });
-}
-
 const FETCHERS: Record<SourceId, (f: F, env: Record<string, string | undefined>) => Promise<Found[]>> = {
-  upwork,
   remotive: (f) => remotive(f),
   remoteok: (f) => remoteok(f),
   arbeitnow: (f) => arbeitnow(f),

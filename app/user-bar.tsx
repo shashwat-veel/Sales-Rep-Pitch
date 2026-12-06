@@ -25,7 +25,7 @@ export async function UserBar() {
     .toUpperCase();
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-card/85 backdrop-blur-md backdrop-saturate-150">
-      <div className="mx-auto flex min-h-16 w-full max-w-[1240px] flex-wrap items-center gap-3.5 px-4 sm:px-[4vw]">
+      <div className="mx-auto flex min-h-16 w-full max-w-[1240px] flex-wrap items-center gap-3.5 px-4 sm:px-8">
         <Link href="/businesses" aria-label="Home" className="rounded-[10px] p-1">
           <Logo />
         </Link>
@@ -35,13 +35,13 @@ export async function UserBar() {
             <Icon name="plus" />
           </Link>
           <ThemeToggle />
-          <span className="flex items-center gap-2.5 rounded-full border border-line bg-card py-[3px] pr-3 pl-[3px] max-lg:pr-[3px]">
+          {/* Name and role live in the tooltip: with every nav link the bar has no room for them on one row. */}
+          <span title={`${user.name} · ${admin ? "Super admin" : "Sales rep"}`} className="flex rounded-full border border-line bg-card p-[3px]">
             <span className="flex size-[34px] items-center justify-center rounded-full bg-v text-[13px] font-semibold text-white" aria-hidden="true">
               {initials}
             </span>
-            <span className="leading-tight max-lg:hidden">
-              <span className="block text-[13px] font-semibold">{user.name}</span>
-              <span className="text-[11px] text-muted">{admin ? "Super admin" : "Sales rep"}</span>
+            <span className="sr-only">
+              {user.name}, {admin ? "Super admin" : "Sales rep"}
             </span>
           </span>
           <form action={logout}>
