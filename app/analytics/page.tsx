@@ -3,7 +3,8 @@ import { CREATOR_STATUSES } from "@/lib/models";
 import { statusLabel } from "@/lib/pipeline";
 import { pipelineAnalytics } from "@/lib/services";
 import { pageActor } from "@/lib/session";
-import { card, Kpi, muted, page, PageHead, Table } from "../ui";
+import { Section } from "../report-view";
+import { Kpi, muted, page, PageHead, STAGE_COLOR, Table } from "../ui";
 
 export const metadata = { title: "Analytics · Prospect report" };
 
@@ -20,7 +21,7 @@ const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleString("
 
 export default function AnalyticsPage() {
   return (
-    <main className={`${page} grid gap-6`}>
+    <main className={`${page} grid gap-6 [&>*]:min-w-0`}>
       <PageHead title="Pipeline analytics" sub="Where your businesses sit, how many entered each stage per month, and the creator-outreach funnel." />
       <Suspense fallback={<p className={muted}>Crunching the numbers…</p>}>
         <View />
@@ -29,67 +30,90 @@ export default function AnalyticsPage() {
   );
 }
 
+/** One labelled bar per row; bar length is relative to the largest value. `note` goes under the count (e.g. a share). */
+function Bars({ rows }: { rows: { key: string; label: string; n: number; color: string; note?: string }[] }) {
+  const max = Math.max(1, ...rows.map((r) => r.n));
+  return (
+    <ol className="grid gap-3">
+      {rows.map((r) => (
+        <li key={r.key} className="grid grid-cols-[minmax(120px,11rem)_1fr_auto] items-center gap-3 text-sm">
+          <span className="flex items-center gap-2 truncate font-medium">
+            <span className="size-2 shrink-0 rounded-full" style={{ background: r.color }} />
+            {r.label}
+          </span>
+          <span className="h-2.5 overflow-hidden rounded-full bg-sunk">
+            <span className="block h-full rounded-full" style={{ width: `${(r.n / max) * 100}%`, background: r.color, opacity: r.n ? 1 : 0 }} />
+          </span>
+          <span className="min-w-12 text-right tabular-nums">
+            <b className={r.n ? "font-semibold" : "font-normal text-muted"}>{r.n || "–"}</b>
+            {r.note && <span className="ml-1.5 text-xs text-muted">{r.note}</span>}
+          </span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+const FUNNEL_COLOR = "#4119F4";
+
 async function View() {
   const me = await pageActor();
   const a = await pipelineAnalytics(me);
   const won = a.byStatus.find((s) => s.status === "won")?.n ?? 0;
   const active = a.byStatus.filter((s) => !["won", "lost"].includes(s.status)).reduce((n, s) => n + s.n, 0);
+  const inOutreach = a.creatorFunnel.reduce((n, s) => n + s.n, 0);
   // Only the business stages that actually appear in the monthly history, in pipeline order, so the table stays narrow.
   const monthStatuses = a.byStatus.map((s) => s.status).filter((st) => a.enteredByMonth.some((m) => m.counts[st]));
 
   return (
-    <div className="grid gap-6">
+    // min-w-0 on grid children: a wide table must scroll inside its card, not stretch the page.
+    <div className="grid gap-6 [&>*]:min-w-0">
       <section className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4">
-        <Kpi label="Businesses" value={a.total} hint="not deleted" />
-        <Kpi label="Active in pipeline" value={active} hint="excludes won & lost" />
-        <Kpi label="Won" value={won} tone={won ? "ok" : undefined} />
-        <Kpi label="In outreach" value={a.creatorFunnel.reduce((n, s) => n + s.n, 0)} hint="creators shortlisted" />
+        <Kpi label="Businesses" value={a.total} hint="not deleted" tone="muted" />
+        <Kpi label="Active in pipeline" value={active} hint="excludes won and lost" tone="muted" />
+        <Kpi label="Won" value={won} hint={a.total ? `${Math.round((won / a.total) * 100)}% of businesses` : undefined} tone={won ? "ok" : "muted"} />
+        <Kpi label="In outreach" value={inOutreach} hint="creators shortlisted" tone="muted" />
       </section>
 
-      <section className={`${card} grid gap-3`}>
-        <h2 className="text-lg font-semibold">Businesses by stage</h2>
-        <Table head={["Stage", "Count"]} minWidth={360}>
-          {a.byStatus.map((s) => (
-            <tr key={s.status}>
-              <td>{statusLabel(s.status)}</td>
-              <td className="tabular-nums">{s.n || "–"}</td>
-            </tr>
-          ))}
-        </Table>
-      </section>
+      <div className="grid items-start gap-6 lg:grid-cols-2 [&>*]:min-w-0">
+        <Section title="Businesses by stage" note="Where every live business sits right now.">
+          <Bars rows={a.byStatus.map((s) => ({ key: s.status, label: statusLabel(s.status), n: s.n, color: STAGE_COLOR[s.status] ?? "#9D9AC6" }))} />
+        </Section>
+        <Section title="Creator outreach funnel" note="Shortlisted creators by outreach step. The share is of all shortlisted creators.">
+          <Bars
+            rows={CREATOR_STATUSES.map((st) => {
+              const n = a.creatorFunnel.find((s) => s.status === st)?.n ?? 0;
+              return { key: st, label: CREATOR_LABEL[st], n, color: FUNNEL_COLOR, note: inOutreach && n ? `${Math.round((n / inOutreach) * 100)}%` : undefined };
+            })}
+          />
+        </Section>
+      </div>
 
-      <section className={`${card} grid gap-3`}>
-        <h2 className="text-lg font-semibold">Entered each stage, by month</h2>
-        <p className={`text-sm ${muted}`}>How many businesses moved into each stage in a month — e.g. how many were contacted / scheduled in December 2026.</p>
+      <Section title="Entered each stage, by month" note="How many businesses moved into each stage in a month, e.g. how many were contacted or had a meeting scheduled.">
         {a.enteredByMonth.length === 0 ? (
-          <p className={`text-sm ${muted}`}>No status changes recorded yet.</p>
+          <div className="rounded-[14px] border-[1.5px] border-dashed border-line2 p-4 text-center text-[13px] text-muted">No status changes recorded yet.</div>
         ) : (
-          <Table head={["Month", ...monthStatuses.map(statusLabel)]} minWidth={640}>
+          <Table flat head={["Month", ...monthStatuses.map(statusLabel)]} minWidth={Math.max(360, 130 + monthStatuses.length * 105)}>
             {a.enteredByMonth.map((m) => (
               <tr key={m.month}>
-                <td className="font-medium">{monthLabel(m.month)}</td>
+                <td className="font-medium whitespace-nowrap">{monthLabel(m.month)}</td>
                 {monthStatuses.map((st) => (
                   <td key={st} className="tabular-nums">
-                    {m.counts[st] || "–"}
+                    {m.counts[st] ? (
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        <span className="size-2 rounded-full" style={{ background: STAGE_COLOR[st] }} />
+                        {m.counts[st]}
+                      </span>
+                    ) : (
+                      <span className="text-muted">–</span>
+                    )}
                   </td>
                 ))}
               </tr>
             ))}
           </Table>
         )}
-      </section>
-
-      <section className={`${card} grid gap-3`}>
-        <h2 className="text-lg font-semibold">Creator outreach funnel</h2>
-        <Table head={["Stage", "Creators"]} minWidth={360}>
-          {CREATOR_STATUSES.map((st) => (
-            <tr key={st}>
-              <td>{CREATOR_LABEL[st]}</td>
-              <td className="tabular-nums">{a.creatorFunnel.find((s) => s.status === st)?.n || "–"}</td>
-            </tr>
-          ))}
-        </Table>
-      </section>
+      </Section>
     </div>
   );
 }

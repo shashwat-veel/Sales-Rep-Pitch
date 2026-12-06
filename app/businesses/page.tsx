@@ -4,7 +4,8 @@ import { PIPELINE, statusLabel } from "@/lib/pipeline";
 import { listBusinesses, listUsers } from "@/lib/services";
 import { pageActor } from "@/lib/session";
 import { addBusiness } from "../actions";
-import { button, card, Flash, fmtDate, Icon, Initial, label, muted, one, page, Pager, pill, smallButton, smallInput, Table } from "../ui";
+import { FilterForm } from "../filter-form";
+import { button, card, DateRangePill, STAGE_COLOR, Flash, fmtDate, Icon, Initial, label, muted, one, page, Pager, pill, pillOn, pillSelect, smallButton, Table } from "../ui";
 
 export const metadata = { title: "Businesses · Prospect report" };
 
@@ -90,7 +91,7 @@ async function List({ searchParams }: { searchParams: SP }) {
           <span className={`text-sm ${muted}`}>{list.total} total</span>
         </div>
 
-        <form className="flex flex-wrap items-center gap-2.5">
+        <FilterForm action="/businesses" className="flex flex-wrap items-center gap-2.5">
           {view === "table" && <input type="hidden" name="view" value="table" />}
           <label className="flex min-h-10 flex-[1_1_240px] items-center gap-2 rounded-full border border-line2 bg-card px-3.5 focus-within:border-v focus-within:ring-4 focus-within:ring-ring sm:max-w-[340px]">
             <Icon name="search" size={16} className="text-muted" />
@@ -99,7 +100,7 @@ async function List({ searchParams }: { searchParams: SP }) {
           </label>
           <label>
             <span className="sr-only">Status</span>
-            <select name="status" defaultValue={params.status ?? ""} className={`${fsel} ${params.status ? fselOn : ""}`}>
+            <select name="status" defaultValue={params.status ?? ""} className={`${pillSelect} ${params.status ? pillOn : ""}`}>
               <option value="">All stages</option>
               {PIPELINE.map((s) => (
                 <option key={s.id} value={s.id}>
@@ -112,7 +113,7 @@ async function List({ searchParams }: { searchParams: SP }) {
           {isAdmin && (
             <label>
               <span className="sr-only">Member</span>
-              <select name="ownerId" defaultValue={params.ownerId ?? ""} className={`${fsel} ${params.ownerId ? fselOn : ""}`}>
+              <select name="ownerId" defaultValue={params.ownerId ?? ""} className={`${pillSelect} ${params.ownerId ? pillOn : ""}`}>
                 <option value="">All reps</option>
                 {users.map((u) => (
                   <option key={String(u._id)} value={String(u._id)}>
@@ -124,25 +125,12 @@ async function List({ searchParams }: { searchParams: SP }) {
           )}
           <label>
             <span className="sr-only">Sort by</span>
-            <select name="sort" defaultValue={params.sort ?? ""} className={fsel}>
+            <select name="sort" defaultValue={params.sort ?? ""} className={pillSelect}>
               <option value="">Last updated</option>
               <option value="created">Date added</option>
             </select>
           </label>
-          <details className="relative">
-            <summary className={`${fsel} flex cursor-pointer list-none items-center ${params.from || params.to ? fselOn : ""}`}>Date added</summary>
-            <div className={`${card} absolute z-20 mt-2 grid w-64 gap-3 p-4`}>
-              <label className={label}>
-                From
-                <input type="date" name="from" defaultValue={params.from} className={smallInput} />
-              </label>
-              <label className={label}>
-                To
-                <input type="date" name="to" defaultValue={params.to} className={smallInput} />
-              </label>
-            </div>
-          </details>
-          <button className={smallButton}>Apply</button>
+          <DateRangePill label="Date added" from={params.from} to={params.to} />
           {filtered && (
             <Link href={view === "table" ? "/businesses?view=table" : "/businesses"} className={`${smallButton} border-transparent text-muted`}>
               Clear
@@ -167,7 +155,7 @@ async function List({ searchParams }: { searchParams: SP }) {
               </Link>
             ))}
           </div>
-        </form>
+        </FilterForm>
 
         {list.items.length === 0 ? (
           <div className={`${card} grid justify-items-center gap-3 p-10 text-center`}>
@@ -214,25 +202,12 @@ async function List({ searchParams }: { searchParams: SP }) {
 }
 
 const fbox = "flex min-h-14 items-center gap-2.5 rounded-2xl border-[1.5px] border-line2 bg-card px-4 transition focus-within:border-v focus-within:ring-4 focus-within:ring-ring";
-const fsel = "min-h-10 cursor-pointer rounded-full border border-line2 bg-card px-3.5 text-sm font-medium";
-const fselOn = "border-v bg-vt text-vtx";
 
-const STAGE_DOT: Record<string, string> = {
-  new: "#9D9AC6",
-  researching: "#4119F4",
-  creators_lined_up: "#0E7490",
-  proposal_sent: "#7A4B00",
-  meeting_scheduled: "#B45309",
-  negotiation: "#B4234A",
-  won: "#15803D",
-  lost: "#BE123C",
-  on_hold: "#64637E",
-};
 
 function Stage({ status }: { status: string }) {
   return (
     <span className="inline-flex items-center gap-2 whitespace-nowrap text-[13px] font-medium">
-      <span className="size-2 rounded-full" style={{ background: STAGE_DOT[status] }} />
+      <span className="size-2 rounded-full" style={{ background: STAGE_COLOR[status] }} />
       {statusLabel(status)}
     </span>
   );
@@ -250,7 +225,7 @@ function Board({ items, isAdmin }: { items: Item[]; isAdmin: boolean }) {
           return (
             <section key={st.id} aria-label={st.label} className="flex min-h-[320px] flex-col gap-2.5 rounded-2xl bg-sunk p-3">
               <h3 className="flex items-center gap-2 text-[13px] font-semibold">
-                <span className="size-2 rounded-full" style={{ background: STAGE_DOT[st.id] }} />
+                <span className="size-2 rounded-full" style={{ background: STAGE_COLOR[st.id] }} />
                 {st.label}
                 <span className="ml-auto rounded-full bg-card px-2 text-xs leading-[22px]">{col.length}</span>
               </h3>
