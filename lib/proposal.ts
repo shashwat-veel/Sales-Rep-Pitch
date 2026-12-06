@@ -1,15 +1,17 @@
 // AI-drafted outreach/pitch script for a business, from its saved analysis + brand toolkit.
 // Grounds on the same facts as the talking points and follows the same wording rules (no money claims).
-// No Next APIs here, so `node --test` can load it; the network call takes an injectable fetch.
+// No Next APIs here, so `node --test` can load it; the model call's fetch is injectable.
+import { llmJson, type LlmOpts } from "./llm.ts";
 import type { pitchFacts } from "./pitch.ts";
 import { HttpError } from "./rbac.ts";
 
 export type ScriptKit = { niche?: string; products?: string; audience?: string; tone?: string };
 
 const SCHEMA = {
-  type: "OBJECT",
-  properties: { script: { type: "STRING" } },
+  type: "object",
+  properties: { script: { type: "string" } },
   required: ["script"],
+  additionalProperties: false,
 };
 
 const RULES = `You write a short outreach/pitch script a Veel sales rep will say or send to a business, proposing a creator (user-generated content) campaign.
@@ -34,50 +36,24 @@ export function parseScript(text: string): string {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new HttpError(502, "Gemini returned something that isn't JSON. Try again.");
+    throw new HttpError(502, "Claude returned something that isn't JSON. Try again.");
   }
   const script = typeof raw.script === "string" ? raw.script.trim() : "";
-  if (!script) throw new HttpError(502, "Gemini's draft was empty. Try again.");
-  if (BANNED.test(script)) throw new HttpError(502, "Gemini's draft made claims about money or sales, which we can't back up. Try again.");
+  if (!script) throw new HttpError(502, "Claude's draft was empty. Try again.");
+  if (BANNED.test(script)) throw new HttpError(502, "Claude's draft made claims about money or sales, which we can't back up. Try again.");
   return script;
 }
 
-export const scriptModel = () => process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
-const BUSY = new Set([429, 500, 503]);
-
-export async function generateProposalScript(
-  facts: ReturnType<typeof pitchFacts>,
-  kit: ScriptKit | null,
-  opt: { apiKey?: string; model?: string; fetch?: typeof fetch } = {},
-) {
-  const apiKey = opt.apiKey ?? process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new HttpError(503, "The AI script needs GEMINI_API_KEY in .env.local.");
+export async function generateProposalScript(facts: ReturnType<typeof pitchFacts>, kit: ScriptKit | null, opt: LlmOpts = {}) {
   if (!facts.business) throw new HttpError(400, "The business's own Instagram account wasn't found in this run, so there's nothing to pitch from.");
-  const model = opt.model ?? scriptModel();
-  const f = opt.fetch ?? fetch;
-  const call = () =>
-    f(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: RULES }] },
-        contents: [{ role: "user", parts: [{ text: JSON.stringify({ ...facts, brandToolkit: kit ?? undefined }) }] }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.5 },
-      }),
-      signal: AbortSignal.timeout(60_000),
-    });
-  let res: Response;
-  try {
-    res = await call();
-    if (BUSY.has(res.status)) {
-      await new Promise((r) => setTimeout(r, 2000));
-      res = await call();
-    }
-  } catch (e) {
-    throw new HttpError(502, `Couldn't reach Gemini: ${(e as Error).message}`);
-  }
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new HttpError(502, `Gemini error ${res.status}: ${body?.error?.message ?? res.statusText}`);
-  const text = (body?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+  const { text, model } = await llmJson(
+    {
+      system: RULES,
+      user: JSON.stringify({ ...facts, brandToolkit: kit ?? undefined }),
+      schema: SCHEMA,
+      missingKey: "The AI script needs ANTHROPIC_API_KEY in .env.local.",
+    },
+    opt,
+  );
   return { script: parseScript(text), model };
 }

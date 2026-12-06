@@ -1,7 +1,7 @@
 // Reusable LLM post classifier: tags Instagram posts by theme / product / collaboration type.
 // Kept standalone (plain post objects in, tags out) so Creative DNA can reuse it later (see CLAUDE.md).
-// No Next APIs here, so `node --test` can load it; fetch is injectable via GeminiOpts.
-import { geminiJson, geminiModel, type GeminiOpts } from "./gemini.ts";
+// No Next APIs here, so `node --test` can load it; fetch is injectable via LlmOpts.
+import { llmJson, llmModel, type LlmOpts } from "./llm.ts";
 
 export type PostInput = { caption: string; format?: string };
 export type PostTags = { theme: string; product: string; collab: string };
@@ -11,18 +11,20 @@ export const COLLAB_TYPES = ["none", "creator", "brand", "giveaway", "paid"] as 
 const COLLAB = new Set<string>(COLLAB_TYPES);
 
 const SCHEMA = {
-  type: "OBJECT",
+  type: "object",
   properties: {
     posts: {
-      type: "ARRAY",
+      type: "array",
       items: {
-        type: "OBJECT",
-        properties: { theme: { type: "STRING" }, product: { type: "STRING" }, collab: { type: "STRING" } },
+        type: "object",
+        properties: { theme: { type: "string" }, product: { type: "string" }, collab: { type: "string" } },
         required: ["theme", "product", "collab"],
+        additionalProperties: false,
       },
     },
   },
   required: ["posts"],
+  additionalProperties: false,
 };
 
 const RULES = `You classify a brand's Instagram posts for a marketing analysis. The input is a JSON list of posts (caption + format), in order.
@@ -49,15 +51,14 @@ export function parseClassification(text: string, n: number): PostTags[] {
 }
 
 /** Tags each post by theme/product/collab. Returns tags aligned to the input order. */
-export async function classifyPosts(posts: PostInput[], opt: GeminiOpts = {}): Promise<{ tags: PostTags[]; model: string }> {
-  if (posts.length === 0) return { tags: [], model: geminiModel() };
-  const { text, model } = await geminiJson(
+export async function classifyPosts(posts: PostInput[], opt: LlmOpts = {}): Promise<{ tags: PostTags[]; model: string }> {
+  if (posts.length === 0) return { tags: [], model: llmModel() };
+  const { text, model } = await llmJson(
     {
       system: RULES,
       user: JSON.stringify({ posts: posts.map((p) => ({ format: p.format ?? "", caption: (p.caption ?? "").slice(0, 300) })) }),
       schema: SCHEMA,
-      temperature: 0.2,
-      missingKey: "Post classification needs GEMINI_API_KEY in .env.local.",
+      missingKey: "Post classification needs ANTHROPIC_API_KEY in .env.local.",
     },
     opt,
   );

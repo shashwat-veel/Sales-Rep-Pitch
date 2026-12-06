@@ -1,6 +1,7 @@
-// Pitch summary and talking points written by Gemini from a saved analysis run.
-// No Next APIs here, so `node --test` can load it; the network call takes an injectable fetch.
+// Pitch summary and talking points written by Claude from a saved analysis run.
+// No Next APIs here, so `node --test` can load it; the model call's fetch is injectable.
 import type { Analysis } from "./analyze.ts";
+import { llmJson, type LlmOpts } from "./llm.ts";
 import { HttpError } from "./rbac.ts";
 import type { Report } from "./report.ts";
 
@@ -51,14 +52,15 @@ Return:
 - creatorAngle: one sentence on the kind of creator content to suggest, based on the tagged accounts and the formats that work.`;
 
 const SCHEMA = {
-  type: "OBJECT",
+  type: "object",
   properties: {
-    summary: { type: "STRING" },
-    talkingPoints: { type: "ARRAY", items: { type: "STRING" } },
-    gap: { type: "STRING" },
-    creatorAngle: { type: "STRING" },
+    summary: { type: "string" },
+    talkingPoints: { type: "array", items: { type: "string" } },
+    gap: { type: "string" },
+    creatorAngle: { type: "string" },
   },
   required: ["summary", "talkingPoints", "gap", "creatorAngle"],
+  additionalProperties: false,
 };
 
 // Wording the sales rules forbid (see CLAUDE.md): reject the draft rather than show it.
@@ -70,7 +72,7 @@ export function parsePitch(text: string): Pitch {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new HttpError(502, "Gemini returned something that isn't JSON. Try again.");
+    throw new HttpError(502, "Claude returned something that isn't JSON. Try again.");
   }
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const pitch = {
@@ -79,44 +81,16 @@ export function parsePitch(text: string): Pitch {
     gap: str(raw.gap),
     creatorAngle: str(raw.creatorAngle),
   };
-  if (!pitch.summary || pitch.talkingPoints.length === 0) throw new HttpError(502, "Gemini's draft was empty. Try again.");
-  if (BANNED.test(JSON.stringify(pitch))) throw new HttpError(502, "Gemini's draft made claims about money or sales, which we can't back up. Try again.");
+  if (!pitch.summary || pitch.talkingPoints.length === 0) throw new HttpError(502, "Claude's draft was empty. Try again.");
+  if (BANNED.test(JSON.stringify(pitch))) throw new HttpError(502, "Claude's draft made claims about money or sales, which we can't back up. Try again.");
   return pitch;
 }
 
-// Lite answers in seconds; the full flash model can take over a minute under load.
-export const pitchModel = () => process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
-const BUSY = new Set([429, 500, 503]);
-
-export async function generatePitch(facts: ReturnType<typeof pitchFacts>, opt: { apiKey?: string; model?: string; fetch?: typeof fetch; retryDelayMs?: number } = {}) {
-  const apiKey = opt.apiKey ?? process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new HttpError(503, "Talking points need GEMINI_API_KEY in .env.local.");
+export async function generatePitch(facts: ReturnType<typeof pitchFacts>, opt: LlmOpts = {}) {
   if (!facts.business) throw new HttpError(400, "The business's own Instagram account wasn't found in this run, so there's nothing to pitch from.");
-  const model = opt.model ?? pitchModel();
-  const call = () =>
-    (opt.fetch ?? fetch)(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: RULES }] },
-        contents: [{ role: "user", parts: [{ text: JSON.stringify(facts) }] }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.4 },
-      }),
-      signal: AbortSignal.timeout(60_000),
-    });
-  let res: Response;
-  try {
-    res = await call();
-    // Gemini is often briefly overloaded: one retry, then show its message.
-    if (BUSY.has(res.status)) {
-      await new Promise((r) => setTimeout(r, opt.retryDelayMs ?? 2000));
-      res = await call();
-    }
-  } catch (e) {
-    throw new HttpError(502, `Couldn't reach Gemini: ${(e as Error).message}`);
-  }
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new HttpError(502, `Gemini error ${res.status}: ${body?.error?.message ?? res.statusText}`);
-  const text = (body?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
+  const { text, model } = await llmJson(
+    { system: RULES, user: JSON.stringify(facts), schema: SCHEMA, missingKey: "Talking points need ANTHROPIC_API_KEY in .env.local." },
+    opt,
+  );
   return { ...parsePitch(text), model };
 }

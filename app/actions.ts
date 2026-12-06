@@ -74,14 +74,14 @@ async function runAnalysis(actor: Actor | null, id: unknown) {
   await s.saveAnalysis(actor, id, await buildReport(business.brand, business.competitors));
 }
 
-/** Talking points for one saved run (the latest when run is empty), written by Gemini. */
+/** Talking points for one saved run (the latest when run is empty), written by Claude. */
 async function writePitch(actor: Actor | null, id: unknown, run: unknown) {
   const o = await s.getOutcomes(actor, id, { run });
   if (!o.run) throw new HttpError(400, "Run an analysis first");
   await s.savePitch(actor, id, o.run, await generatePitch(pitchFacts(s.reportFromOutcomes(o.analysis))));
 }
 
-/** Gemini proposes competitors from the niche; each is checked on Instagram. Saved as ideas; the rep confirms which to use. */
+/** Claude proposes competitors from the niche; each is checked on Instagram. Saved as ideas; the rep confirms which to use. */
 async function findCompetitors(actor: Actor | null, id: unknown) {
   const input = await s.competitorInputs(actor, id);
   const lookup = async (handle: string) => {

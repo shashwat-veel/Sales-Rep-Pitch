@@ -1,8 +1,8 @@
-// Competitor auto-discovery: Gemini proposes Instagram accounts from the business's niche, each one is checked
+// Competitor auto-discovery: Claude proposes Instagram accounts from the business's niche, each one is checked
 // against Instagram Business Discovery, and the rep picks which to use. Nothing is applied without the rep confirming.
-// No Next APIs here, so `node --test` can load it; Gemini and the Instagram lookup are injectable.
+// No Next APIs here, so `node --test` can load it; the model call and the Instagram lookup are injectable.
 import { HANDLE } from "./analyze.ts";
-import { geminiJson, type GeminiOpts } from "./gemini.ts";
+import { llmJson, type LlmOpts } from "./llm.ts";
 import { HttpError } from "./rbac.ts";
 
 export type CompetitorInputs = {
@@ -34,18 +34,20 @@ Rules:
 Return competitors: a list of { handle (no @), name (brand name), reason (one short sentence: what overlaps) }.`;
 
 const SCHEMA = {
-  type: "OBJECT",
+  type: "object",
   properties: {
     competitors: {
-      type: "ARRAY",
+      type: "array",
       items: {
-        type: "OBJECT",
-        properties: { handle: { type: "STRING" }, name: { type: "STRING" }, reason: { type: "STRING" } },
+        type: "object",
+        properties: { handle: { type: "string" }, name: { type: "string" }, reason: { type: "string" } },
         required: ["handle", "name", "reason"],
+        additionalProperties: false,
       },
     },
   },
   required: ["competitors"],
+  additionalProperties: false,
 };
 
 /** Checks the model's JSON: valid, unique handles that aren't the business or a current competitor. */
@@ -54,7 +56,7 @@ export function parseIdeas(text: string, exclude: string[]): CompetitorIdea[] {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new HttpError(502, "Gemini returned something that isn't JSON. Try again.");
+    throw new HttpError(502, "Claude returned something that isn't JSON. Try again.");
   }
   const skip = new Set(exclude.map((h) => h.toLowerCase()));
   const out: CompetitorIdea[] = [];
@@ -70,19 +72,18 @@ export function parseIdeas(text: string, exclude: string[]): CompetitorIdea[] {
     skip.add(handle);
     out.push({ handle, name: typeof o.name === "string" ? o.name.trim() : "", reason: typeof o.reason === "string" ? o.reason.trim() : "" });
   }
-  if (out.length === 0) throw new HttpError(502, "Gemini didn't suggest any new competitors. Add a niche or extract the brand toolkit, then try again.");
+  if (out.length === 0) throw new HttpError(502, "Claude didn't suggest any new competitors. Add a niche or extract the brand toolkit, then try again.");
   return out.slice(0, MAX_IDEAS);
 }
 
-/** Asks Gemini for competitors, then checks each handle on Instagram so made-up accounts are marked "not found". */
-export async function suggestCompetitors(input: CompetitorInputs, lookup: Lookup, opt: GeminiOpts = {}) {
-  const { text, model } = await geminiJson(
+/** Asks Claude for competitors, then checks each handle on Instagram so made-up accounts are marked "not found". */
+export async function suggestCompetitors(input: CompetitorInputs, lookup: Lookup, opt: LlmOpts = {}) {
+  const { text, model } = await llmJson(
     {
       system: RULES,
       user: JSON.stringify({ ...input, biography: input.biography.slice(0, 500) }),
       schema: SCHEMA,
-      temperature: 0.4,
-      missingKey: "Competitor suggestions need GEMINI_API_KEY in .env.local.",
+      missingKey: "Competitor suggestions need ANTHROPIC_API_KEY in .env.local.",
     },
     opt,
   );
