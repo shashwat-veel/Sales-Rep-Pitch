@@ -191,6 +191,7 @@ function Overview({ d, back, live }: { d: Detail; back: string; live: boolean })
       </div>
 
       <BrandToolkit kit={d.brandToolkit} id={id} back={back} live={live} hasWebsite={!!b.website} />
+      <CompanySignals signals={d.companySignals} id={id} back={back} live={live} />
       <CompetitorIdeas ideas={d.competitorIdeas} current={b.competitors} id={id} back={back} live={live} />
 
       {live && (
@@ -472,6 +473,45 @@ function IdeaRow({ handle, name, note, checked, live, missing }: { handle: strin
 }
 
 /** Niche, products, audience, tone and colours pulled from the business website. */
+/** Recent funding / launches / news about the business, from grounded web search — the intel reps gather by hand. */
+function CompanySignals({ signals, id, back, live }: { signals: Doc | null; id: string; back: string; live: boolean }) {
+  const s = signals?.data as Doc;
+  return (
+    <Section
+      title="Company signals"
+      note={s ? `Recent funding, launches and news · ${fmtTime(signals.generatedAt)} · ${s.model}` : "Pull recent funding, launches and news about this business from the web."}
+      action={
+        live && (
+          <form action={mutate}>
+            <Op op="signals.fetch" back={back} id={id} />
+            <SubmitButton pending="Searching…" className={smallButton}>
+              {s ? "Refresh signals" : "Pull signals"}
+            </SubmitButton>
+          </form>
+        )
+      }
+    >
+      {!s ? (
+        <p className={`text-sm ${muted}`}>Not pulled yet.</p>
+      ) : (
+        <div className="grid gap-3">
+          <p className="whitespace-pre-wrap text-sm">{s.summary}</p>
+          {(s.sources ?? []).length > 0 && (
+            <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs">
+              {s.sources.map((src: { title: string; url: string }, i: number) => (
+                <a key={src.url} href={src.url} target="_blank" rel="noreferrer" className="underline text-muted hover:text-vtx">
+                  {i + 1}. {src.title.slice(0, 50) || src.url}
+                </a>
+              ))}
+            </div>
+          )}
+          <p className={`text-xs ${muted}`}>From web search — verify anything you quote in a pitch.</p>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 function BrandToolkit({ kit, id, back, live, hasWebsite }: { kit: Doc | null; id: string; back: string; live: boolean; hasWebsite: boolean }) {
   const k = kit?.data as Doc;
   const extract = live && hasWebsite && (
@@ -917,6 +957,10 @@ function MeetingForm({ op, back, ids, m }: { op: string; back: string; ids: Reco
         <input name="attendees" defaultValue={m?.attendees.join(", ") ?? ""} className={input} />
       </label>
       <label className={`${label} sm:col-span-2`}>
+        Recording / minutes link (e.g. Fathom)
+        <input name="recordingLink" type="url" defaultValue={m?.recordingLink ?? ""} placeholder="https://fathom.video/…" className={input} />
+      </label>
+      <label className={`${label} sm:col-span-2`}>
         Minutes (markdown)
         <textarea name="summary" defaultValue={m?.summary ?? ""} className={`${textarea} min-h-32 font-mono`} />
       </label>
@@ -975,6 +1019,29 @@ function Meetings({ d, back, live }: { d: Detail; back: string; live: boolean })
                 </li>
               ))}
             </ul>
+          )}
+          {m.recordingLink && (
+            <p className="mt-2 text-sm">
+              <a href={m.recordingLink} target="_blank" rel="noreferrer" className="underline hover:text-vtx">
+                Recording / minutes ↗
+              </a>
+            </p>
+          )}
+          {(m.recapEmail || (live && !m.deletedAt)) && (
+            <div className="mt-3 rounded-2xl border border-line bg-sunk p-3">
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-medium">Recap email</span>
+                {live && !m.deletedAt && (
+                  <form action={mutate} className="ml-auto">
+                    <Op op="meeting.draft_email" back={back} meetingId={String(m._id)} />
+                    <SubmitButton pending="Drafting…" className={smallButton}>
+                      {m.recapEmail ? "Re-draft" : "Draft recap email"}
+                    </SubmitButton>
+                  </form>
+                )}
+              </div>
+              {m.recapEmail && <p className="mt-2 whitespace-pre-wrap text-sm">{m.recapEmail}</p>}
+            </div>
           )}
           {m.edits.length > 0 && (
             <details className="mt-2 text-xs">

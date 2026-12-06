@@ -76,7 +76,7 @@ export const Business = model(
  * kind: brand_profile | what_works | competitor (subject = handle) | creator_suggestions | report.
  * run: the analysis run that produced it (null for a manual brand-profile edit).
  */
-export const OUTCOME_KINDS = ["brand_profile", "brand_toolkit", "what_works", "competitor", "creator_suggestions", "report", "pitch_summary", "competitor_suggestions", "creator_recommendations", "post_classification"] as const;
+export const OUTCOME_KINDS = ["brand_profile", "brand_toolkit", "what_works", "competitor", "creator_suggestions", "report", "pitch_summary", "competitor_suggestions", "creator_recommendations", "post_classification", "company_signals"] as const;
 export const AnalysisOutcome = model(
   "AnalysisOutcome",
   new Schema(
@@ -133,6 +133,8 @@ export const MeetingNote = model(
       decisions: { type: String, default: "" },
       actionItems: { type: [actionItem], default: [] },
       nextFollowUpDate: { type: Date, default: null },
+      recordingLink: { type: String, default: "" }, // e.g. Fathom recording/minutes URL
+      recapEmail: { type: String, default: "" }, // AI-drafted post-meeting email
       createdBy: { type: ObjectId, ref: "User", required: true },
       edits: {
         type: [new Schema({ editedBy: { type: ObjectId, ref: "User" }, editedAt: Date, changes: Mixed }, { _id: false })],

@@ -1,5 +1,6 @@
 import Image from "next/image";
 import type { Analysis } from "@/lib/analyze";
+import { engagementBenchmark } from "@/lib/benchmark";
 import type { Report } from "@/lib/report";
 import { mutate } from "./actions";
 
@@ -112,6 +113,7 @@ function Avatar({ src, size }: { src?: string; size: number }) {
 }
 
 function AccountCard({ a, isBrand }: { a: Analysis; isBrand: boolean }) {
+  const bm = engagementBenchmark(a.followers, a.engagementRate);
   const stats: [string, string][] = [
     ["Followers", compact.format(a.followers)],
     ["Avg interactions", compact.format(Math.round(a.avgInteractions))],
@@ -139,6 +141,17 @@ function AccountCard({ a, isBrand }: { a: Analysis; isBrand: boolean }) {
       </dl>
       <p className="mt-3 text-xs text-muted">
         {a.aboveNormal.length} of {a.postsAnalysed} recent posts above normal
+      </p>
+      <p className="mt-1 text-xs text-muted">
+        Industry benchmark ({bm.tier}): ~{(bm.typical * 100).toFixed(1)}%
+        {bm.vsBenchmark != null && (
+          <>
+            {" · "}
+            <span className={bm.vsBenchmark >= 1 ? "font-medium text-ok" : "font-medium text-w"}>
+              {bm.vsBenchmark.toFixed(1)}× {bm.vsBenchmark >= 1 ? "above" : "below"}
+            </span>
+          </>
+        )}
       </p>
     </div>
   );
