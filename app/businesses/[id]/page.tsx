@@ -333,8 +333,67 @@ async function Outcomes({ me, d, back, live, run, pv }: { me: Actor; d: Detail; 
       {o.run > 0 && <PitchPanel pitch={runPitch} id={id} back={back} live={live} latestRun={o.latestRun} run={o.run} />}
       {o.run > 0 && <ReportView r={report} brand={b.brand} competitors={b.competitors} businessId={live ? id : undefined} shortlisted={shortlisted} />}
 
+      {o.run > 0 && <PostThemes pc={d.postClassification} id={id} back={back} live={live} />}
+
       <Proposals d={d} back={back} live={live} />
     </>
+  );
+}
+
+/** LLM-tagged themes of the business's above-normal posts (format/theme/product/collab), reusable for Creative DNA later. */
+function PostThemes({ pc, id, back, live }: { pc: Doc | null; id: string; back: string; live: boolean }) {
+  const data = pc?.data as Doc;
+  return (
+    <Section
+      title="Post themes"
+      note={
+        data
+          ? `What the above-normal posts are about · ${fmtTime(pc.generatedAt)} · ${data.model}`
+          : "Tag the above-normal posts by theme, product and collaboration type with AI."
+      }
+      action={
+        live && (
+          <form action={mutate}>
+            <Op op="posts.classify" back={back} id={id} />
+            <SubmitButton pending="Classifying…" className={smallButton}>
+              {data ? "Re-classify" : "Classify posts"}
+            </SubmitButton>
+          </form>
+        )
+      }
+    >
+      {!data ? (
+        <p className={`text-sm ${muted}`}>Not classified yet.</p>
+      ) : (
+        <div className="grid gap-4">
+          <div className="flex flex-wrap gap-1.5">
+            {(data.themes ?? []).map((t: { theme: string; count: number }) => (
+              <span key={t.theme} className={`${pill} bg-vt text-vtx`}>
+                {t.theme} · {t.count}
+              </span>
+            ))}
+          </div>
+          <Table head={["Format", "Theme", "Product", "Collab", "vs avg", ""]} minWidth={640}>
+            {(data.items ?? []).map((p: Doc, i: number) => (
+              <tr key={p.permalink ?? i}>
+                <td>{p.format}</td>
+                <td className="font-medium">{p.theme || "–"}</td>
+                <td>{p.product || "–"}</td>
+                <td>{p.collab && p.collab !== "none" ? <span className={`${pill} bg-okb text-ok`}>{p.collab}</span> : "–"}</td>
+                <td className="tabular-nums">{p.lift ? `${p.lift.toFixed(1)}×` : "–"}</td>
+                <td>
+                  {p.permalink && (
+                    <a href={p.permalink} target="_blank" rel="noreferrer" className="text-xs underline">
+                      Open
+                    </a>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+      )}
+    </Section>
   );
 }
 
@@ -660,8 +719,19 @@ function RecommendedCreators({ d, back, live, id, shortlisted }: { d: Detail; ba
       title={`Recommended creators from Veel${items.length ? ` (${items.length})` : ""}`}
       note={
         rec.keywords.length
-          ? `Matched to this niche — ${rec.keywords.slice(0, 8).join(", ")} — against Veel's creator pool by their most-used hashtags.`
+          ? `Matched to this niche — ${rec.keywords.slice(0, 8).join(", ")} — against Veel's creator pool by their most-used hashtags.${rec.enriched ? " Engagement is live from Instagram." : ""}`
           : "Extract the brand toolkit on the Overview tab to set a niche, then matching creators from Veel appear here."
+      }
+      action={
+        live &&
+        rec.keywords.length > 0 && (
+          <form action={mutate}>
+            <Op op="creators.recommend" back={back} id={id} />
+            <SubmitButton pending="Checking Instagram…" className={smallButton}>
+              {rec.enriched ? "Refresh live engagement" : "Add live engagement"}
+            </SubmitButton>
+          </form>
+        )
       }
     >
       {items.length === 0 ? (
@@ -669,7 +739,7 @@ function RecommendedCreators({ d, back, live, id, shortlisted }: { d: Detail; ba
           {rec.keywords.length ? "No creators in the Veel pool match this niche yet." : "No niche set yet."}
         </div>
       ) : (
-        <Table head={["Creator", "Followers", "Matched hashtags", ""]} minWidth={640}>
+        <Table head={["Creator", "Followers", "Engagement", "Veel collabs", "Matched hashtags", ""]} minWidth={760}>
           {items.map((c) => {
             const on = shortlisted.has(c.handle);
             return (
@@ -685,7 +755,9 @@ function RecommendedCreators({ d, back, live, id, shortlisted }: { d: Detail; ba
                     </span>
                   </span>
                 </td>
-                <td className="tabular-nums">{c.followers ? Number(c.followers).toLocaleString() : "–"}</td>
+                <td className="tabular-nums">{(c.igFollowers ?? c.followers) ? Number(c.igFollowers ?? c.followers).toLocaleString() : "–"}</td>
+                <td className="tabular-nums">{c.engagementRate != null ? `${(c.engagementRate * 100).toFixed(2)}%` : "–"}</td>
+                <td className="tabular-nums">{c.collabCount ? <span className={`${pill} bg-okb text-ok`}>{c.collabCount}×</span> : "–"}</td>
                 <td>
                   <span className="flex flex-wrap gap-1">
                     {(c.matched ?? []).slice(0, 6).map((h: string) => (
