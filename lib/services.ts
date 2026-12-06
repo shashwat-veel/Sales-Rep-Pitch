@@ -8,7 +8,7 @@ import { generateMeetingEmail } from "./meetingemail.ts";
 import type { CheckedIdea, CompetitorInputs } from "./competitors.ts";
 import { listLeads as fetchLeads } from "./leads.ts";
 import { pitchFacts } from "./pitch.ts";
-import { generateProposalScript } from "./proposal.ts";
+import { enhanceScript, generateProposalScript } from "./proposal.ts";
 import {
   ActivityLog,
   AnalysisOutcome,
@@ -295,6 +295,7 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
   const recommendations = recDoc?.data
     ? { ...recDoc.data, enriched: true, generatedAt: recDoc.generatedAt }
     : { ...(await recommendCreators(me, b._id).catch(() => ({ keywords: [], items: [] as Record<string, unknown>[] }))), enriched: false };
+  const pitchScript = await AnalysisOutcome.findOne({ businessId: b._id, kind: "pitch_script" }).sort({ version: -1 }).populate("generatedBy", "name").lean();
   const postClassification = await AnalysisOutcome.findOne({ businessId: b._id, kind: "post_classification" }).sort({ version: -1 }).populate("generatedBy", "name").lean();
   const companySignals = await AnalysisOutcome.findOne({ businessId: b._id, kind: "company_signals" }).sort({ version: -1 }).populate("generatedBy", "name").lean();
   return {
@@ -311,6 +312,7 @@ export async function businessDetail(actor: Actor | null, id: unknown) {
     runs: versions.filter((v) => v.kind === "report").map((v) => ({ run: v.run, generatedAt: v.generatedAt })),
     profileVersions: versions.filter((v) => v.kind === "brand_profile").map((v) => ({ version: v.version, run: v.run, generatedAt: v.generatedAt })),
     pitch,
+    pitchScript,
     brandToolkit,
     competitorIdeas,
   };
@@ -374,6 +376,42 @@ export async function savePitch(actor: Actor | null, businessId: unknown, run: n
     entityId: b._id,
     businessId: b._id,
     summary: `Wrote talking points v${version} for @${b.brand} (run ${run}, ${pitch.model})`,
+  });
+  return doc.toObject();
+}
+
+/** Rewrites the rep's pasted pitch script with the analysis findings woven in; saves it as a new pitch_script version. */
+export async function enhancePitchScript(actor: Actor | null, businessId: unknown, runInput: unknown, baseScript: unknown) {
+  const me = requireAuth(actor);
+  const b = await getOwned(Business, me, businessId, "Business not found");
+  if (b.deletedAt) throw bad("This business was deleted");
+  const repScript = typeof baseScript === "string" ? baseScript.trim() : "";
+  if (!repScript) throw bad("Paste your existing pitch script first.");
+  const o = await getOutcomes(actor, b._id, { run: runInput });
+  if (!o.run) throw bad("Run an analysis first, then incorporate your script.");
+  const kitDoc = await AnalysisOutcome.findOne({ businessId: b._id, kind: "brand_toolkit" }).sort({ version: -1 }).lean();
+  const kit = kitDoc?.data
+    ? { niche: kitDoc.data.niche, products: kitDoc.data.products, audience: kitDoc.data.audience, tone: kitDoc.data.tone }
+    : null;
+  const { script, model } = await enhanceScript(pitchFacts(reportFromOutcomes(o.analysis)), kit, repScript);
+  const version = (await nextVersions(b._id))("pitch_script");
+  const doc = await AnalysisOutcome.create({
+    kind: "pitch_script",
+    subject: "",
+    version,
+    run: o.run,
+    ownerId: b.ownerId,
+    businessId: b._id,
+    generatedAt: new Date(),
+    generatedBy: me.id,
+    data: { script, repScript, model },
+  });
+  await recordActivity(me, {
+    action: "pitch.script_incorporated",
+    entityType: "business",
+    entityId: b._id,
+    businessId: b._id,
+    summary: `Wove the findings into a pitch script v${version} for @${b.brand} (run ${o.run}, ${model})`,
   });
   return doc.toObject();
 }

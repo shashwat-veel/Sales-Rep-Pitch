@@ -44,6 +44,33 @@ export function parseScript(text: string): string {
   return script;
 }
 
+// Rewrite the rep's OWN script, weaving the findings in — keep their structure and voice.
+const ENHANCE_RULES = `You revise a Veel sales rep's EXISTING pitch script, weaving in findings from the business's Instagram analysis.
+You get JSON: the rep's existing script (as "existingScript"), the business's Instagram analytics, competitors, the creators they tag, and an optional brand toolkit.
+Rules:
+- Keep the rep's own structure, voice and intent. Don't replace it with a new script — edit it: insert the real findings where they fit, make its claims specific with the data's numbers, and tighten wording. Keep roughly the same length and section shape.
+- Use only the facts in the JSON. Quote its numbers ("timesUsual" means engagement vs. that account's own average). Never invent numbers, products or creators.
+- Public likes and comments only. Never claim reach, saves, sales, revenue, ROI or profit, and never say anything "made money". Say "above-normal engagement" or "N× their usual".
+- Don't promise any creator is available, interested or paid. Tagged accounts may be other brands.
+Return one field, "script": the full revised script as plain text, in the same shape as the rep's.`;
+
+/** Rewrites the rep's pasted script with the analysis findings woven in (keeps their voice). */
+export async function enhanceScript(facts: ReturnType<typeof pitchFacts>, kit: ScriptKit | null, existingScript: unknown, opt: LlmOpts = {}) {
+  if (!facts.business) throw new HttpError(400, "The business's own Instagram account wasn't found in this run, so there's nothing to pitch from.");
+  const base = (typeof existingScript === "string" ? existingScript : "").trim();
+  if (!base) throw new HttpError(400, "Paste your existing pitch script first.");
+  const { text, model } = await llmJson(
+    {
+      system: ENHANCE_RULES,
+      user: JSON.stringify({ existingScript: base.slice(0, 8000), ...facts, brandToolkit: kit ?? undefined }),
+      schema: SCHEMA,
+      missingKey: "The AI script needs ANTHROPIC_API_KEY in .env.local.",
+    },
+    opt,
+  );
+  return { script: parseScript(text), model };
+}
+
 export async function generateProposalScript(facts: ReturnType<typeof pitchFacts>, kit: ScriptKit | null, opt: LlmOpts = {}) {
   if (!facts.business) throw new HttpError(400, "The business's own Instagram account wasn't found in this run, so there's nothing to pitch from.");
   const { text, model } = await llmJson(
