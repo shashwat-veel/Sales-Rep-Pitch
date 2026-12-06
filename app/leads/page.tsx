@@ -83,11 +83,27 @@ async function List({ searchParams }: { searchParams: PageProps<"/leads">["searc
                   Open post <Icon name="ext" size={14} />
                 </a>
               </div>
+              {(l.website || l.socials?.length) && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                  {l.website && (
+                    <a href={l.website} target="_blank" rel="noreferrer" className="underline text-vtx hover:opacity-80">
+                      Website
+                    </a>
+                  )}
+                  {l.socials?.map((sc) => (
+                    <a key={sc.platform} href={sc.url} target="_blank" rel="noreferrer" className="capitalize underline text-vtx hover:opacity-80">
+                      {sc.platform}
+                    </a>
+                  ))}
+                </div>
+              )}
               <form action={addBusiness} className="flex items-center gap-1.5">
                 <input type="hidden" name="name" value={l.company} />
+                <input type="hidden" name="website" value={l.website ?? ""} />
                 <input
                   name="brand"
                   required
+                  defaultValue={l.instagram ?? ""}
                   placeholder="their instagram handle"
                   aria-label={`Instagram handle for ${l.company || l.title}`}
                   className={`${smallInput} flex-1`}
