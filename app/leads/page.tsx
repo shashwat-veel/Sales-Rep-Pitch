@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import { SOURCES } from "@/lib/leads";
 import { listLeads } from "@/lib/services";
 import { pageActor } from "@/lib/session";
-import { card, fmtDate, Icon, Initial, muted, one, page, PageHead, pill, smallButton } from "../ui";
+import { addBusiness } from "../actions";
+import { card, fmtDate, Icon, Initial, muted, one, page, PageHead, pill, smallButton, smallInput } from "../ui";
 
 export const metadata = { title: "Leads · Prospect report" };
 
@@ -82,6 +83,17 @@ async function List({ searchParams }: { searchParams: PageProps<"/leads">["searc
                   Open post <Icon name="ext" size={14} />
                 </a>
               </div>
+              <form action={addBusiness} className="flex items-center gap-1.5">
+                <input type="hidden" name="name" value={l.company} />
+                <input
+                  name="brand"
+                  required
+                  placeholder="their instagram handle"
+                  aria-label={`Instagram handle for ${l.company || l.title}`}
+                  className={`${smallInput} flex-1`}
+                />
+                <button className={smallButton}>Add as business</button>
+              </form>
             </li>
           ))}
         </ol>

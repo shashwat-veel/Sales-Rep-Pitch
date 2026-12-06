@@ -19,6 +19,8 @@ export const SOURCES = [
   { id: "remotive", label: "Remotive", home: "https://remotive.com" },
   { id: "remoteok", label: "Remote OK", home: "https://remoteok.com" },
   { id: "arbeitnow", label: "Arbeitnow", home: "https://www.arbeitnow.com" },
+  { id: "himalayas", label: "Himalayas", home: "https://himalayas.app" },
+  { id: "adzuna", label: "Adzuna", home: "https://www.adzuna.com" },
 ] as const;
 export type SourceId = (typeof SOURCES)[number]["id"];
 
@@ -114,6 +116,53 @@ async function arbeitnow(f: F): Promise<Found[]> {
   }));
 }
 
+/** Himalayas: GET /jobs/api (free, no key), newest first. */
+async function himalayas(f: F): Promise<Found[]> {
+  const body = await getJson(f, "https://himalayas.app/jobs/api?limit=50");
+  return ((body?.jobs ?? []) as Raw[]).map((j) => {
+    const min = Number(j.minSalary) || 0;
+    const max = Number(j.maxSalary) || 0;
+    return {
+      source: "himalayas" as const,
+      id: s(j.guid) || s(j.applicationLink),
+      title: s(j.title),
+      company: s(j.companyName),
+      url: s(j.applicationLink) || s(j.guid),
+      postedAt: isoOrNull(j.pubDate),
+      snippet: snip(s(j.excerpt) || s(j.description)),
+      pay: min || max ? `${s(j.currency) || "$"}${min.toLocaleString("en")}–${max.toLocaleString("en")}` : "",
+      _text: `${s(j.title)} ${(Array.isArray(j.categories) ? j.categories : []).join(" ")} ${s(j.description)}`,
+    };
+  });
+}
+
+/** Adzuna: aggregates many job boards. Free tier (register at developer.adzuna.com) needs ADZUNA_APP_ID + ADZUNA_APP_KEY. */
+async function adzuna(f: F, env: Record<string, string | undefined>): Promise<Found[]> {
+  const id = env.ADZUNA_APP_ID;
+  const key = env.ADZUNA_APP_KEY;
+  if (!id || !key) throw new Error("Not set up: add ADZUNA_APP_ID and ADZUNA_APP_KEY (free at developer.adzuna.com) to .env.local");
+  const country = env.ADZUNA_COUNTRY || "us";
+  if (!/^[a-z]{2}$/.test(country)) throw new Error("ADZUNA_COUNTRY must be a 2-letter country code");
+  const qs = new URLSearchParams({ app_id: id, app_key: key, results_per_page: "50", what: "UGC", "content-type": "application/json" });
+  const body = await getJson(f, `https://api.adzuna.com/v1/api/jobs/${country}/search/1?${qs}`);
+  return ((body?.results ?? []) as Raw[]).map((j) => {
+    const company = (j.company ?? {}) as Raw;
+    const min = Number(j.salary_min) || 0;
+    const max = Number(j.salary_max) || 0;
+    return {
+      source: "adzuna" as const,
+      id: s(j.id),
+      title: s(j.title),
+      company: s(company.display_name),
+      url: s(j.redirect_url),
+      postedAt: isoOrNull(j.created),
+      snippet: snip(s(j.description)),
+      pay: min || max ? `$${Math.round(min).toLocaleString("en")}–$${Math.round(max).toLocaleString("en")}` : "",
+      _text: `${s(j.title)} ${s(j.description)}`,
+    };
+  });
+}
+
 // shortcut: Upwork's GraphQL schema docs were not reachable when this was written (HTTP 403), so this query and its field
 // names are unverified. Endpoint and token URL are from Upwork's official SDK. Check against the API explorer once you have keys.
 const UPWORK_QUERY = `query ($filter: MarketplaceJobPostingsSearchFilter) {
@@ -159,6 +208,8 @@ const FETCHERS: Record<SourceId, (f: F, env: Record<string, string | undefined>)
   remotive: (f) => remotive(f),
   remoteok: (f) => remoteok(f),
   arbeitnow: (f) => arbeitnow(f),
+  himalayas: (f) => himalayas(f),
+  adzuna,
 };
 
 /** Fetches one source and keeps only UGC posts. A failure becomes an error on that source, never an exception. */
