@@ -398,7 +398,7 @@ function PostThemes({ pc, id, back, live }: { pc: Doc | null; id: string; back: 
   );
 }
 
-/** Gemini proposes competitors from the niche; the rep ticks up to 3 and saves them. Nothing changes until they save. */
+/** Claude proposes competitors from the niche; the rep ticks up to 3 and saves them. Nothing changes until they save. */
 function CompetitorIdeas({ ideas, current, id, back, live }: { ideas: Doc | null; current: string[]; id: string; back: string; live: boolean }) {
   const list: Doc[] = ideas?.data?.ideas ?? [];
   const fresh = list.filter((i) => !current.includes(i.handle));
@@ -582,7 +582,7 @@ function BrandToolkit({ kit, id, back, live, hasWebsite }: { kit: Doc | null; id
   );
 }
 
-/** Gemini's talking points for a run, with a button to write (or rewrite) them. Without `run`, uses the latest run. */
+/** Claude's talking points for a run, with a button to write (or rewrite) them. Without `run`, uses the latest run. */
 function PitchPanel({ pitch, id, back, live, latestRun, run }: { pitch: Doc | null; id: string; back: string; live: boolean; latestRun: number; run?: number }) {
   const p = pitch?.data as Doc;
   return (
@@ -593,7 +593,7 @@ function PitchPanel({ pitch, id, back, live, latestRun, run }: { pitch: Doc | nu
           {p
             ? `v${pitch.version} for run ${pitch.run}${!run && pitch.run < latestRun ? " (there's a newer run)" : ""} · ${fmtTime(pitch.generatedAt)} · ${pitch.generatedBy?.name ?? "–"}`
             : latestRun
-              ? "Gemini writes these from the saved analysis. Check every point before the call."
+              ? "Claude writes these from the saved analysis. Check every point before the call."
               : "Run an analysis first."}
         </p>
       </div>

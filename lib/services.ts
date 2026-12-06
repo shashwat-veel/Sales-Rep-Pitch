@@ -350,7 +350,7 @@ export function reportFromOutcomes(analysis: Outcome[]): Report {
   };
 }
 
-/** Saves Gemini's talking points for one analysis run as a new pitch_summary version. */
+/** Saves Claude's talking points for one analysis run as a new pitch_summary version. */
 export async function savePitch(actor: Actor | null, businessId: unknown, run: number, pitch: Pitch & { model: string }) {
   const me = requireAuth(actor);
   const b = await getOwned(Business, me, businessId, "Business not found");
@@ -384,7 +384,7 @@ export async function listLeads(actor: Actor | null, q: Record<string, unknown> 
   return fetchLeads({ source: str(q.source), q: str(q.q) });
 }
 
-/** What Gemini needs to propose competitors: the business, its latest brand toolkit and Instagram profile. */
+/** What Claude needs to propose competitors: the business, its latest brand toolkit and Instagram profile. */
 export async function competitorInputs(actor: Actor | null, businessId: unknown): Promise<CompetitorInputs> {
   const me = requireAuth(actor);
   const b = await getOwned(Business, me, businessId, "Business not found");
@@ -408,7 +408,7 @@ export async function competitorInputs(actor: Actor | null, businessId: unknown)
   };
 }
 
-/** Saves Gemini's checked competitor ideas as a new competitor_suggestions version. The rep applies them separately. */
+/** Saves Claude's checked competitor ideas as a new competitor_suggestions version. The rep applies them separately. */
 export async function saveCompetitorIdeas(actor: Actor | null, businessId: unknown, result: { ideas: CheckedIdea[]; model: string }) {
   const me = requireAuth(actor);
   const b = await getOwned(Business, me, businessId, "Business not found");
@@ -560,7 +560,7 @@ export async function saveBrandProfile(actor: Actor | null, businessId: unknown,
   return o;
 }
 
-/** Extracts the brand toolkit + niche from the business's own website (Gemini) and saves it as a new version. */
+/** Extracts the brand toolkit + niche from the business's own website (Claude) and saves it as a new version. */
 export async function extractBrandToolkit(actor: Actor | null, businessId: unknown) {
   const me = requireAuth(actor);
   const b = await getOwned(Business, me, businessId, "Business not found");
@@ -1073,7 +1073,7 @@ export async function sendProposal(actor: Actor | null, id: unknown) {
   return pr;
 }
 
-/** Drafts the proposal's script with Gemini from the business's latest analysis + brand toolkit, into its notes. */
+/** Drafts the proposal's script with Claude from the business's latest analysis + brand toolkit, into its notes. */
 export async function draftProposalScript(actor: Actor | null, id: unknown) {
   const me = requireAuth(actor);
   const pr = await getOwned(Proposal, me, id, "Proposal not found");

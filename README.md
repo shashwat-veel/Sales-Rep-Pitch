@@ -86,7 +86,7 @@ The pipeline statuses are one list in `lib/pipeline.ts`. `npm run migrate` assig
 ## Not done yet
 
 - Checking whether a tagged account is already on Veel
-- LLM tagging of post themes (talking points are written by Gemini: set GEMINI_API_KEY, then "Write talking points" on a business)
+- LLM tagging of post themes (talking points are written by Claude: set ANTHROPIC_API_KEY, then "Write talking points" on a business)
 - Website crawl; TikTok and YouTube
 - Login rate limiting, self-service password reset, invite emails (the super admin sets a temporary password)
 - Brand profile products / look and feel / readiness are entered by hand (Selena's extractor not wired in)

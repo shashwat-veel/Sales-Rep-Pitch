@@ -1,6 +1,7 @@
-// Brand toolkit + niche extracted by Gemini from the business's OWN website (AI-in-app, no Selena dependency).
+// Brand toolkit + niche extracted by Claude from the business's OWN website (AI-in-app, no Selena dependency).
 // Crawling the business's own site (the URL they gave us) is allowed; this never touches third-party platforms.
 // No Next APIs here, so `node --test` can load it; the network calls take an injectable fetch.
+import { llmJson, type LlmOpts } from "./llm.ts";
 import { HttpError } from "./rbac.ts";
 
 export type BrandColor = { hex: string; role: string };
@@ -18,21 +19,27 @@ export type BrandKit = {
 const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 
 const SCHEMA = {
-  type: "OBJECT",
+  type: "object",
   properties: {
-    niche: { type: "STRING" },
-    keywords: { type: "ARRAY", items: { type: "STRING" } },
-    products: { type: "STRING" },
-    audience: { type: "STRING" },
-    tone: { type: "STRING" },
+    niche: { type: "string" },
+    keywords: { type: "array", items: { type: "string" } },
+    products: { type: "string" },
+    audience: { type: "string" },
+    tone: { type: "string" },
     colors: {
-      type: "ARRAY",
-      items: { type: "OBJECT", properties: { hex: { type: "STRING" }, role: { type: "STRING" } }, required: ["hex", "role"] },
+      type: "array",
+      items: {
+        type: "object",
+        properties: { hex: { type: "string" }, role: { type: "string" } },
+        required: ["hex", "role"],
+        additionalProperties: false,
+      },
     },
-    fonts: { type: "ARRAY", items: { type: "STRING" } },
-    logoUrl: { type: "STRING" },
+    fonts: { type: "array", items: { type: "string" } },
+    logoUrl: { type: "string" },
   },
   required: ["niche", "keywords", "products", "audience", "tone", "colors", "fonts", "logoUrl"],
+  additionalProperties: false,
 };
 
 const RULES = `You extract a brand toolkit from a business's own website HTML, for a sales rep preparing a creator-marketing pitch.
@@ -54,7 +61,7 @@ export function parseBrandKit(text: string): BrandKit {
   try {
     raw = JSON.parse(text);
   } catch {
-    throw new HttpError(502, "Gemini returned something that isn't JSON. Try again.");
+    throw new HttpError(502, "Claude returned something that isn't JSON. Try again.");
   }
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const arr = (v: unknown) => (Array.isArray(v) ? v : []);
@@ -80,13 +87,10 @@ export function parseBrandKit(text: string): BrandKit {
   return kit;
 }
 
-export const brandKitModel = () => process.env.GEMINI_MODEL || "gemini-flash-lite-latest";
-const BUSY = new Set([429, 500, 503]);
-
-/** Fetches the business's own site and extracts its brand toolkit + niche with Gemini. */
-export async function extractBrandKit(url: string, opt: { apiKey?: string; model?: string; fetch?: typeof fetch } = {}) {
-  const apiKey = opt.apiKey ?? process.env.GEMINI_API_KEY;
-  if (!apiKey) throw new HttpError(503, "Brand toolkit needs GEMINI_API_KEY in .env.local.");
+/** Fetches the business's own site and extracts its brand toolkit + niche with Claude. */
+export async function extractBrandKit(url: string, opt: LlmOpts = {}) {
+  const apiKey = opt.apiKey ?? process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new HttpError(503, "Brand toolkit needs ANTHROPIC_API_KEY in .env.local.");
   const target = /^https?:\/\//i.test(url) ? url : `https://${url}`;
   const f = opt.fetch ?? fetch;
 
@@ -105,30 +109,9 @@ export async function extractBrandKit(url: string, opt: { apiKey?: string; model
   const head = html.match(/<head[\s\S]*?<\/head>/i)?.[0] ?? "";
   const snippet = `${head}\n${html}`.slice(0, 60_000);
 
-  const model = opt.model ?? brandKitModel();
-  const call = () =>
-    f(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": apiKey },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: RULES }] },
-        contents: [{ role: "user", parts: [{ text: `URL: ${target}\n\nHTML:\n${snippet}` }] }],
-        generationConfig: { responseMimeType: "application/json", responseSchema: SCHEMA, temperature: 0.2 },
-      }),
-      signal: AbortSignal.timeout(60_000),
-    });
-  let res: Response;
-  try {
-    res = await call();
-    if (BUSY.has(res.status)) {
-      await new Promise((r) => setTimeout(r, 2000));
-      res = await call();
-    }
-  } catch (e) {
-    throw new HttpError(502, `Couldn't reach Gemini: ${(e as Error).message}`);
-  }
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new HttpError(502, `Gemini error ${res.status}: ${body?.error?.message ?? res.statusText}`);
-  const txt = (body?.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("");
-  return { ...parseBrandKit(txt), model, sourceUrl: target };
+  const { text, model } = await llmJson(
+    { system: RULES, user: `URL: ${target}\n\nHTML:\n${snippet}`, schema: SCHEMA, missingKey: "Brand toolkit needs ANTHROPIC_API_KEY in .env.local." },
+    { ...opt, apiKey },
+  );
+  return { ...parseBrandKit(text), model, sourceUrl: target };
 }

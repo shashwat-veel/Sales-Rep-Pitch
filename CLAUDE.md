@@ -61,8 +61,10 @@ Shared dev/qa databases are VPN-only and **read-only** for this kind of work.
 
 1. "Already on Veel?" check for each tagged handle. Match against Cerberus soft creators / third-party profiles by
    platform + handle; decide between a read-only query and a new Cerberus endpoint.
-2. LLM post classifier (the written pitch summary is done: `lib/pitch.ts`, Gemini). Selena uses OpenAI; agree one provider with the team.
-3. Website crawl for products/niche (reuse Selena's extractor rather than rewriting it).
+2. ~~LLM post classifier~~ — built (`lib/classifier.ts`). All AI features now run on Claude via the Anthropic SDK through
+   the shared `lib/llm.ts` helper (structured outputs); set `ANTHROPIC_API_KEY`, optionally `ANTHROPIC_MODEL`
+   (default `claude-sonnet-5-5`). Selena still uses OpenAI; this tool standardised on Claude.
+3. ~~Website crawl for products/niche~~ — built (`lib/brandkit.ts`) in-app rather than reusing Selena's extractor.
 4. Outreach status per creator (requested → with data team → imported → contacted → interested → confirmed).
 5. Before it leaves the internal network: login rate limiting, password reset, HTTPS.
 6. Upwork leads: `lib/leads.ts` has the Upwork GraphQL query, but its field names are unverified (Upwork's docs returned 403).
@@ -73,7 +75,7 @@ Shared dev/qa databases are VPN-only and **read-only** for this kind of work.
 - `/leads` lists businesses posting jobs for UGC creators: Remotive, Remote OK and Arbeitnow (public JSON APIs) and Upwork
   (official GraphQL, needs a token). Remotive and Remote OK require visible attribution links (kept in the page footer);
   Remotive asks for at most ~4 calls a day, so results are cached 6 hours per server (`lib/leads.ts`).
-- Competitor discovery (`lib/competitors.ts`): Gemini proposes accounts from the niche, each is checked with Business
+- Competitor discovery (`lib/competitors.ts`): Claude proposes accounts from the niche, each is checked with Business
   Discovery, ideas are saved as `competitor_suggestions` versions, and nothing changes until the rep saves their picks.
 
 ## Conventions
