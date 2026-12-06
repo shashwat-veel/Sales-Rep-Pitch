@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PIPELINE } from "@/lib/pipeline";
 import { dashboard } from "@/lib/services";
 import { pageAdmin } from "@/lib/session";
-import { Kpi, muted, page, PageHead, Table } from "../ui";
+import { Initial, Kpi, muted, page, PageHead, Table } from "../ui";
 
 export const metadata = { title: "Dashboard · Prospect report" };
 
@@ -32,8 +32,9 @@ async function Counts() {
         {rows.map((r) => (
           <tr key={String(r.user._id)}>
             <td>
-              <Link href={`/admin/members/${r.user._id}`} className="font-medium hover:underline">
-                {r.user.name}
+              <Link href={`/admin/members/${r.user._id}`} className="group flex items-center gap-2.5 font-semibold whitespace-nowrap">
+                <Initial name={r.user.name} size={28} round />
+                <span className="group-hover:text-vtx">{r.user.name}</span>
               </Link>
               {r.user.status === "disabled" && <span className={`ml-1 text-xs ${muted}`}>(disabled)</span>}
             </td>

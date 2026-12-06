@@ -10,7 +10,7 @@ import { pageActor } from "@/lib/session";
 import { mutate } from "../../actions";
 import { ReportView, Section } from "../../report-view";
 import { SubmitButton } from "../../submit-button";
-import { ActivityList, button, card, dangerButton, dateValue, Flash, fmtDate, fmtTime, Icon, Initial, input, Kpi, label, muted, one, Op, page, pill, smallButton, smallInput, StatusBadge, Table, textarea } from "../../ui";
+import { ActivityList, button, dangerButton, dateValue, Flash, fmtDate, fmtShort, fmtTime, Icon, Initial, input, Kpi, label, muted, one, Op, page, pill, smallButton, smallInput, StatusBadge, Table, textarea } from "../../ui";
 
 export const metadata = { title: "Business · Prospect report" };
 
@@ -1013,40 +1013,68 @@ function Meetings({ d, back, live }: { d: Detail; back: string; live: boolean })
     <>
       {live && (
         <details className="rounded-[20px] border border-line bg-card p-5 shadow-sh" open={d.meetings.length === 0}>
-          <summary className="cursor-pointer font-medium text-vtx">+ Add meeting minutes</summary>
+          <summary className="flex cursor-pointer list-none items-center gap-2 font-semibold text-vtx">
+            <Icon name="plus" size={16} />
+            Add meeting minutes
+          </summary>
           <div className="mt-3">
             <MeetingForm op="meeting.create" back={back} ids={{ id }} />
           </div>
         </details>
       )}
-      {d.meetings.length === 0 && <p className={`text-sm ${muted}`}>No meetings yet.</p>}
+      {d.meetings.length === 0 && (
+        <div className="rounded-[14px] border-[1.5px] border-dashed border-line2 p-6 text-center text-[13px] text-muted">No meetings yet. Add minutes after each call.</div>
+      )}
       {d.meetings.map((m: Doc) => (
-        <article key={String(m._id)} className={`rounded-[20px] border border-line bg-card p-5 shadow-sh ${m.deletedAt ? "opacity-60" : ""}`}>
-          <header className="flex flex-wrap items-center gap-2">
-            <h3 className="font-semibold">Meeting {fmtDate(m.meetingDate)}</h3>
-            {m.deletedAt && <span className="text-xs text-bad">deleted {fmtDate(m.deletedAt)}</span>}
-            <span className={`text-xs ${muted}`}>
-              by {m.createdBy?.name ?? "–"} · next follow-up {fmtDate(m.nextFollowUpDate)}
-            </span>
+        <article key={String(m._id)} className={`rounded-[20px] border border-line bg-card p-6 shadow-sh ${m.deletedAt ? "opacity-60" : ""}`}>
+          <header className="flex flex-wrap items-center gap-3.5">
+            <DateBlock d={m.meetingDate} />
+            <div className="min-w-56 flex-1">
+              <h3 className="text-[15px] font-semibold">Meeting on {fmtDate(m.meetingDate)}</h3>
+              <p className="mt-0.5 flex flex-wrap gap-x-3 text-[13px] text-muted">
+                <span>Minutes by {m.createdBy?.name ?? "–"}</span>
+                {m.attendees.length > 0 && <span>With {m.attendees.join(", ")}</span>}
+              </p>
+            </div>
+            {m.deletedAt ? (
+              <span className={`${pill} bg-badb text-bad`}>Deleted {fmtDate(m.deletedAt)}</span>
+            ) : m.nextFollowUpDate ? (
+              <span className={`${pill} bg-vt text-vtx`}>
+                <Icon name="cal" size={13} />
+                Follow-up {fmtDate(m.nextFollowUpDate)}
+              </span>
+            ) : (
+              <span className={`${pill} bg-off text-muted`}>No follow-up set</span>
+            )}
           </header>
-          {m.attendees.length > 0 && <p className="mt-1 text-sm">Attendees: {m.attendees.join(", ")}</p>}
-          {m.summary && <p className="mt-2 whitespace-pre-wrap text-sm">{m.summary}</p>}
+          {m.summary && <p className="mt-4 whitespace-pre-wrap text-[15px] text-ink2">{m.summary}</p>}
           {m.decisions && (
             <p className="mt-2 whitespace-pre-wrap text-sm">
-              <span className="font-medium">Decisions: </span>
+              <span className="font-semibold">Decisions: </span>
               {m.decisions}
             </p>
           )}
           {m.actionItems.length > 0 && (
-            <ul className="mt-2 grid gap-1 text-sm">
-              {m.actionItems.map((i: ActionItem, n: number) => (
-                <li key={n}>
-                  <span aria-label={i.done ? "Done" : "Open"}>{i.done ? "☑" : "☐"}</span> {i.text}
-                  {i.assignee && <span className={muted}> · {i.assignee}</span>}
-                  {i.dueDate && <span className={muted}> · due {fmtDate(i.dueDate)}</span>}
-                </li>
-              ))}
-            </ul>
+            <div className="mt-3">
+              <p className="mb-1.5 text-xs font-medium text-muted">Action items</p>
+              <ul className="grid gap-1.5 text-sm">
+                {m.actionItems.map((i: ActionItem, n: number) => (
+                  <li key={n} className="flex items-start gap-2.5">
+                    <span
+                      aria-label={i.done ? "Done" : "Open"}
+                      className={`mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[5px] border ${i.done ? "border-v bg-v text-white" : "border-line2"}`}
+                    >
+                      {i.done && <Icon name="check" size={11} />}
+                    </span>
+                    <span className={i.done ? "text-muted line-through" : ""}>
+                      {i.text}
+                      {i.assignee && <span className="text-muted no-underline"> · {i.assignee}</span>}
+                      {i.dueDate && <span className="text-muted"> · due {fmtDate(i.dueDate)}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
           {m.recordingLink && (
             <p className="mt-2 text-sm">
@@ -1056,7 +1084,7 @@ function Meetings({ d, back, live }: { d: Detail; back: string; live: boolean })
             </p>
           )}
           {(m.recapEmail || (live && !m.deletedAt)) && (
-            <div className="mt-3 rounded-2xl border border-line bg-sunk p-3">
+            <div className="mt-4 rounded-[14px] bg-sunk p-3.5">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-medium">Recap email</span>
                 {live && !m.deletedAt && (
@@ -1084,7 +1112,7 @@ function Meetings({ d, back, live }: { d: Detail; back: string; live: boolean })
             </details>
           )}
           {live && !m.deletedAt && (
-            <div className="mt-3 flex flex-wrap items-start gap-3">
+            <div className="mt-4 flex flex-wrap items-start gap-3 border-t border-line pt-3.5">
               <details className="grow">
                 <summary className="cursor-pointer text-sm font-medium">Edit</summary>
                 <div className="mt-3">
@@ -1105,25 +1133,53 @@ function Meetings({ d, back, live }: { d: Detail; back: string; live: boolean })
 
 function StatusHistory({ d }: { d: Detail }) {
   return (
-    <ol className={`${card} grid gap-1 p-3`}>
-      {d.statusHistory.map((h: Doc) => (
-        <li key={String(h._id)} className="flex flex-wrap items-center gap-2 rounded-[14px] px-3 py-2.5 text-sm hover:bg-sunk">
-          <span className={`tabular-nums ${muted}`}>{fmtTime(h.changedAt)}</span>
-          {h.fromStatus ? <StatusBadge status={h.fromStatus} /> : <span className={muted}>Created as</span>}
-          {h.fromStatus && "→"}
-          <StatusBadge status={h.toStatus} />
-          <span className={muted}>by {h.changedBy?.name ?? "–"}</span>
-          {h.note && <span>“{h.note}”</span>}
-        </li>
-      ))}
-    </ol>
+    <Section title="Status history" note="Every stage change, newest first.">
+      <ol className="grid">
+        {d.statusHistory.map((h: Doc) => (
+          <li key={String(h._id)} className="flex items-start gap-3 border-t border-line py-3.5 first:border-t-0 first:pt-0 last:pb-0">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-[10px] bg-sunk text-ink2">
+              <Icon name={h.fromStatus ? "arrow" : "plus"} size={15} />
+            </span>
+            <div className="min-w-0 text-sm">
+              <p className="flex flex-wrap items-center gap-2">
+                {h.fromStatus ? (
+                  <>
+                    <StatusBadge status={h.fromStatus} />
+                    <Icon name="arrow" size={14} className="text-muted" />
+                  </>
+                ) : (
+                  <span>Created as</span>
+                )}
+                <StatusBadge status={h.toStatus} />
+              </p>
+              {h.note && <p className="mt-2 rounded-xl bg-sunk px-3 py-2 whitespace-pre-wrap">{h.note}</p>}
+              <p className="mt-1 text-xs text-muted">
+                {h.changedBy?.name ?? "–"} · {fmtShort(h.changedAt)}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </Section>
+  );
+}
+
+/** V3 meeting date block: month over day. */
+function DateBlock({ d }: { d: Date | string }) {
+  const dt = new Date(d);
+  const past = dt.getTime() < Date.parse(new Date().toISOString().slice(0, 10));
+  return (
+    <span className={`w-14 shrink-0 rounded-[14px] py-1.5 text-center ${past ? "bg-sunk text-muted" : "bg-vt text-vtx"}`}>
+      <small className="block text-[11px] font-semibold tracking-wide uppercase">{dt.toLocaleString("en", { month: "short", timeZone: "UTC" })}</small>
+      <b className="block text-[19px] leading-tight font-bold">{dt.getUTCDate()}</b>
+    </span>
   );
 }
 
 function Activity({ d }: { d: Detail }) {
   return (
-    <div className={`${card} p-5`}>
+    <Section title="Activity" note="Everything that happened with this business, newest first.">
       <ActivityList items={d.activity} />
-    </div>
+    </Section>
   );
 }

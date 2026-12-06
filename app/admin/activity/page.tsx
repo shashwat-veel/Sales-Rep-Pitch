@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { listActivity, listUsers } from "@/lib/services";
 import { pageAdmin } from "@/lib/session";
-import { fmtTime, ghostButton, input, label, muted, one, page, Pager, Table, PageHead } from "../../ui";
+import Link from "next/link";
+import { FilterForm } from "../../filter-form";
+import { DateRangePill, fmtTime, muted, one, page, Pager, pillOn, pillSelect, smallButton, Table, PageHead } from "../../ui";
 
 export const metadata = { title: "Activity · Prospect report" };
 
@@ -25,10 +27,10 @@ async function Log({ searchParams }: { searchParams: PageProps<"/admin/activity"
   const [log, users] = await Promise.all([listActivity(me, { ...params, page: one(sp.page) }), listUsers(me)]);
   return (
     <div className="mt-6">
-      <form className="mb-4 grid gap-3 rounded-[20px] border border-line bg-card p-4 shadow-sh sm:grid-cols-5 sm:items-end">
-        <label className={label}>
-          Member
-          <select name="userId" defaultValue={params.userId ?? ""} className={input}>
+      <FilterForm action="/admin/activity" className="mb-4 flex flex-wrap items-center gap-2.5">
+        <label>
+          <span className="sr-only">Member</span>
+          <select name="userId" defaultValue={params.userId ?? ""} className={`${pillSelect} ${params.userId ? pillOn : ""}`}>
             <option value="">Everyone</option>
             {users.map((u) => (
               <option key={String(u._id)} value={String(u._id)}>
@@ -37,10 +39,10 @@ async function Log({ searchParams }: { searchParams: PageProps<"/admin/activity"
             ))}
           </select>
         </label>
-        <label className={label}>
-          Action type
-          <select name="action" defaultValue={params.action ?? ""} className={input}>
-            <option value="">Any</option>
+        <label>
+          <span className="sr-only">Action type</span>
+          <select name="action" defaultValue={params.action ?? ""} className={`${pillSelect} ${params.action ? pillOn : ""}`}>
+            <option value="">All actions</option>
             {ACTIONS.map((a) => (
               <option key={a} value={a}>
                 {a.slice(0, -1).replace("_", " ")}
@@ -48,16 +50,14 @@ async function Log({ searchParams }: { searchParams: PageProps<"/admin/activity"
             ))}
           </select>
         </label>
-        <label className={label}>
-          From
-          <input type="date" name="from" defaultValue={params.from} className={input} />
-        </label>
-        <label className={label}>
-          To
-          <input type="date" name="to" defaultValue={params.to} className={input} />
-        </label>
-        <button className={ghostButton}>Filter</button>
-      </form>
+        <DateRangePill from={params.from} to={params.to} />
+        {Object.keys(params).length > 0 && (
+          <Link href="/admin/activity" className={`${smallButton} border-transparent text-muted`}>
+            Clear
+          </Link>
+        )}
+        <span className={`ml-auto text-sm ${muted}`}>{log.total} entries</span>
+      </FilterForm>
       <Table head={["When", "Member", "Action", "What happened", "IP"]} minWidth={900}>
         {log.items.map((a) => {
           const u = a.userId as unknown as { name?: string } | null;

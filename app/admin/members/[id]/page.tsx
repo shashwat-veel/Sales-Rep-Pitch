@@ -5,7 +5,7 @@ import { HttpError } from "@/lib/rbac";
 import { memberOverview } from "@/lib/services";
 import { pageAdmin } from "@/lib/session";
 import { Section } from "../../../report-view";
-import { ActivityList, fmtDate, fmtTime, muted, page, smallButton, StatusBadge, Table } from "../../../ui";
+import { ActivityList, fmtDate, fmtTime, Initial, muted, page, pill, RoleTag, StatusBadge, Table } from "../../../ui";
 
 export const metadata = { title: "Member · Prospect report" };
 
@@ -34,13 +34,26 @@ async function Member({ params }: { params: PageProps<"/admin/members/[id]">["pa
 
   return (
     <>
-      <Link href="/admin/members" className={smallButton}>
-        ← Members
-      </Link>
-      <h1 className="mt-4 text-3xl font-semibold tracking-tight">{o.user.name}</h1>
-      <p className={`mt-1 text-sm ${muted}`}>
-        {o.user.email} · {o.user.role === "super_admin" ? "Super admin" : "Member"} · {o.user.status} · last sign-in {fmtTime(o.user.lastLoginAt)}
-      </p>
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[13px] text-muted">
+        <Link href="/admin/members" className="rounded-md px-1 py-0.5 hover:text-vtx">
+          Team
+        </Link>
+        <span>/</span>
+        <span className="text-ink">{o.user.name}</span>
+      </nav>
+      <div className="mt-4 flex flex-wrap items-center gap-4">
+        <Initial name={o.user.name} size={60} round />
+        <div className="min-w-60 flex-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-[28px] font-semibold">{o.user.name}</h1>
+            <RoleTag role={o.user.role} />
+            <span className={`${pill} ${o.user.status === "active" ? "bg-okb text-ok" : "bg-off text-muted"}`}>{o.user.status === "active" ? "Active" : "Disabled"}</span>
+          </div>
+          <p className={`mt-1 text-[13px] ${muted}`}>
+            {o.user.email} · last sign-in {fmtTime(o.user.lastLoginAt)}
+          </p>
+        </div>
+      </div>
 
       <div className="mt-8 grid gap-8">
         <Section title={`Businesses (${o.businesses.length})`} note="Deleted ones included.">

@@ -3,7 +3,8 @@ import { SOURCES } from "@/lib/leads";
 import { listLeads } from "@/lib/services";
 import { pageActor } from "@/lib/session";
 import { addBusiness } from "../actions";
-import { card, fmtDate, Icon, Initial, muted, one, page, PageHead, pill, smallButton, smallInput } from "../ui";
+import { FilterForm } from "../filter-form";
+import { card, pillOn, pillSelect, fmtDate, Icon, Initial, muted, one, page, PageHead, pill, smallButton, smallInput } from "../ui";
 
 export const metadata = { title: "Leads · Prospect report" };
 
@@ -29,7 +30,7 @@ async function List({ searchParams }: { searchParams: PageProps<"/leads">["searc
 
   return (
     <>
-      <form className="flex flex-wrap items-center gap-2.5">
+      <FilterForm action="/leads" className="flex flex-wrap items-center gap-2.5">
         <label className="flex min-h-10 flex-[1_1_240px] items-center gap-2 rounded-full border border-line2 bg-card px-3.5 focus-within:border-v focus-within:ring-4 focus-within:ring-ring sm:max-w-[340px]">
           <Icon name="search" size={16} className="text-muted" />
           <span className="sr-only">Search title, company or text</span>
@@ -37,7 +38,7 @@ async function List({ searchParams }: { searchParams: PageProps<"/leads">["searc
         </label>
         <label>
           <span className="sr-only">Source</span>
-          <select name="source" defaultValue={source} className={`min-h-10 cursor-pointer rounded-full border px-3.5 text-sm font-medium ${source ? "border-v bg-vt text-vtx" : "border-line2 bg-card"}`}>
+          <select name="source" defaultValue={source} className={`${pillSelect} ${source ? pillOn : ""}`}>
             <option value="">All sources</option>
             {SOURCES.map((x) => (
               <option key={x.id} value={x.id}>
@@ -46,11 +47,10 @@ async function List({ searchParams }: { searchParams: PageProps<"/leads">["searc
             ))}
           </select>
         </label>
-        <button className={smallButton}>Apply</button>
         <span className={`ml-auto text-sm ${muted}`}>
           {leads.length} lead{leads.length === 1 ? "" : "s"}
         </span>
-      </form>
+      </FilterForm>
 
       <ul className="flex flex-wrap gap-2" aria-label="Sources">
         {sources.map((r) => (

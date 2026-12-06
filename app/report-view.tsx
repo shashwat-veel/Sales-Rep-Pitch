@@ -91,7 +91,8 @@ export function ReportView({ r, brand, competitors, businessId, shortlisted }: {
 
 export function Section({ title, note, action, children }: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <section className="rounded-[20px] border border-line bg-card p-6 shadow-sh">
+    // Tables inside a section card keep their border but drop their own shadow.
+    <section className="rounded-[20px] border border-line bg-card p-6 shadow-sh [&_[data-table]]:shadow-none">
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h2 className="text-lg font-semibold">{title}</h2>
