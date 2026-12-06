@@ -8,6 +8,8 @@ export type Post = {
   media_type?: string;
   media_product_type?: string;
   permalink?: string;
+  media_url?: string; // images and carousels; omitted for some videos
+  thumbnail_url?: string; // videos and reels
 };
 
 export type Account = {
@@ -63,6 +65,8 @@ export function analyzeAccount(a: Account) {
   const posts = a.posts.map((p) => ({
     caption: p.caption ?? "",
     permalink: p.permalink,
+    // CDN link that expires after some days; the UI falls back to a placeholder.
+    thumb: p.thumbnail_url ?? p.media_url,
     timestamp: p.timestamp,
     format: formatOf(p),
     interactions: (p.like_count ?? 0) + (p.comments_count ?? 0),

@@ -5,7 +5,7 @@ import { HANDLE, type Account } from "./analyze";
 const GRAPH = "https://graph.facebook.com/v24.0";
 const fields = (handle: string) =>
   `business_discovery.username(${handle}){username,name,biography,website,followers_count,profile_picture_url,` +
-  `media.limit(50){caption,like_count,comments_count,timestamp,media_type,media_product_type,permalink}}`;
+  `media.limit(50){caption,like_count,comments_count,timestamp,media_type,media_product_type,permalink,media_url,thumbnail_url}}`;
 
 export type FetchResult = { ok: true; account: Account } | { ok: false; handle: string; error: string };
 

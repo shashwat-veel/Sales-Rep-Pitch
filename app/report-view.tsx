@@ -11,8 +11,6 @@ const ig = (h: string) => `https://www.instagram.com/${h}/`;
 // Deep link into Meta's public Ad Library (no login, no EU limit) for an advertiser, searched by name/handle across all countries.
 const adLibrary = (q: string) =>
   `https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&media_type=all&search_type=keyword_unordered&q=${encodeURIComponent(q)}`;
-// Instagram's own post/reel embed player — append `embed` to any public permalink. No API, plays inline.
-const igEmbed = (permalink: string) => `${permalink.replace(/\/$/, "")}/embed`;
 
 /** The saved analysis of one run. With `businessId`, each tagged creator gets an "Add to shortlist" button. */
 export function ReportView({ r, brand, competitors, businessId, shortlisted }: { r: Report; brand: string; competitors: string[]; businessId?: string; shortlisted?: Set<string> }) {
@@ -230,7 +228,7 @@ function TopPosts({ a }: { a: Analysis }) {
           No post stands out; engagement is even across recent posts.
         </div>
       ) : (
-        <ol className="grid grid-cols-[repeat(auto-fill,minmax(330px,1fr))] gap-4">
+        <ol className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-4">
           {posts.map((p, i) => (
             <li key={p.permalink ?? i} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4">
               <div className="flex items-center gap-2.5 text-sm whitespace-nowrap">
@@ -254,18 +252,31 @@ function TopPosts({ a }: { a: Analysis }) {
                 )}
               </div>
               <p className={`line-clamp-2 min-h-[2lh] text-sm ${p.caption ? "text-muted" : "text-muted italic"}`}>{p.caption || "No caption"}</p>
-              {/* Instagram's embed is ~540px tall with its header and footer; the frame shows the media and lets it scroll. */}
               {p.permalink ? (
-                <div className="mt-auto h-[460px] overflow-hidden rounded-xl border border-line bg-sunk">
-                  <iframe
-                    src={igEmbed(p.permalink)}
-                    title={`Post by @${a.username}`}
-                    loading="lazy"
-                    allow="encrypted-media; picture-in-picture; fullscreen"
-                    allowFullScreen
-                    className="h-full w-full"
-                  />
-                </div>
+                <a
+                  href={p.permalink}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={`Open ${p.format.toLowerCase()} by @${a.username} on Instagram`}
+                  className="group relative mt-auto block aspect-[4/5] overflow-hidden rounded-xl border border-line bg-sunk"
+                >
+                  {/* Under the picture: shown when Instagram returned none or its link has expired (older runs). */}
+                  <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-[13px] text-muted">
+                    <Icon name="insta" size={26} />
+                    Open on Instagram
+                  </span>
+                  {p.thumb && (
+                    <span
+                      style={{ backgroundImage: `url("${p.thumb.replace(/"/g, "%22")}")` }}
+                      className="absolute inset-0 bg-cover bg-center transition-transform duration-300 group-hover:scale-[1.03]"
+                    />
+                  )}
+                  {p.thumb && (p.format === "Reel" || p.format === "Video") && (
+                    <span className="absolute top-1/2 left-1/2 flex size-14 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-black/45 text-white backdrop-blur-sm transition group-hover:bg-v">
+                      <Icon name="play" size={24} className="ml-0.5 fill-current" />
+                    </span>
+                  )}
+                </a>
               ) : (
                 <div className="mt-auto flex items-center gap-2.5 rounded-xl border-[1.5px] border-dashed border-line2 px-3.5 py-3 text-[13px] text-muted">
                   <Icon name="alert" size={16} />

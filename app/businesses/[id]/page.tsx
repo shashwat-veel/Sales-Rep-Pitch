@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CREATOR_STATUSES, OUTREACH_CHANNELS } from "@/lib/models";
 import { formatActionItems, NOTE_REQUIRED, PIPELINE, statusLabel, type ActionItem } from "@/lib/pipeline";
+import { fetchAccount } from "@/lib/instagram";
 import { HttpError, type Actor } from "@/lib/rbac";
 import type { Report } from "@/lib/report";
 import { businessDetail, getOutcomes, reportFromOutcomes } from "@/lib/services";
@@ -265,6 +266,16 @@ async function Outcomes({ me, d, back, live, run, pv }: { me: Actor; d: Detail; 
   const profile = o.profile?.data as Doc;
   const pick = (kind: string) => o.analysis.find((x) => x.kind === kind)?.data as Doc;
   const report: Report = reportFromOutcomes(o.analysis);
+  // Instagram's picture links expire, so refresh avatars and post thumbnails from a live (cached) lookup.
+  await Promise.all(
+    [report.brand, ...report.competitors].map(async (a) => {
+      const r = a && (await fetchAccount(a.username));
+      if (!a || !r?.ok) return;
+      const thumbs = new Map(r.account.posts.map((p) => [p.permalink, p.thumbnail_url ?? p.media_url]));
+      a.avatar = r.account.profile_picture_url ?? a.avatar;
+      for (const p of a.aboveNormal) p.thumb = thumbs.get(p.permalink) ?? p.thumb;
+    }),
+  );
   const runPitch = o.analysis.filter((x) => x.kind === "pitch_summary").sort((x, y) => y.version - x.version)[0] ?? null;
   const runScript = o.analysis.filter((x) => x.kind === "pitch_script").sort((x, y) => y.version - x.version)[0] ?? null;
   const shortlisted = new Set(d.creators.filter((c) => !c.deletedAt).map((c) => c.handle));
@@ -400,9 +411,18 @@ function PostThemes({ pc, id, back, live }: { pc: Doc | null; id: string; back: 
 }
 
 /** Claude proposes competitors from the niche; the rep ticks up to 3 and saves them. Nothing changes until they save. */
-function CompetitorIdeas({ ideas, current, id, back, live }: { ideas: Doc | null; current: string[]; id: string; back: string; live: boolean }) {
+async function CompetitorIdeas({ ideas, current, id, back, live }: { ideas: Doc | null; current: string[]; id: string; back: string; live: boolean }) {
   const list: Doc[] = ideas?.data?.ideas ?? [];
   const fresh = list.filter((i) => !current.includes(i.handle));
+  // Profile pictures, looked up live (cached for hours) because Instagram's picture links expire.
+  const logo = new Map(
+    await Promise.all(
+      [...current, ...fresh.filter((i) => i.found).map((i) => i.handle as string)].map(async (h) => {
+        const r = await fetchAccount(h);
+        return [h, r.ok ? r.account.profile_picture_url : undefined] as const;
+      }),
+    ),
+  );
   const suggest = live && (
     <form action={mutate}>
       <Op op="competitors.suggest" back={back} id={id} />
@@ -428,12 +448,13 @@ function CompetitorIdeas({ ideas, current, id, back, live }: { ideas: Doc | null
         <input type="hidden" name="competitors" value="" />
         <div className="grid gap-2.5 sm:grid-cols-2">
           {current.map((h) => (
-            <IdeaRow key={h} handle={h} checked live={live} note="Current competitor" />
+            <IdeaRow key={h} handle={h} logo={logo.get(h)} checked live={live} note="Current competitor" />
           ))}
           {fresh.map((i) => (
             <IdeaRow
               key={i.handle}
               handle={i.handle}
+              logo={logo.get(i.handle)}
               live={live && i.found}
               name={i.name}
               note={i.found ? `${i.followers == null ? "" : `${Number(i.followers).toLocaleString("en")} followers · `}${i.reason}` : `Not found on Instagram: ${i.error}`}
@@ -455,20 +476,30 @@ function CompetitorIdeas({ ideas, current, id, back, live }: { ideas: Doc | null
   );
 }
 
-function IdeaRow({ handle, name, note, checked, live, missing }: { handle: string; name?: string; note: string; checked?: boolean; live: boolean; missing?: boolean }) {
+function IdeaRow({ handle, name, logo, note, checked, live, missing }: { handle: string; name?: string; logo?: string; note: string; checked?: boolean; live: boolean; missing?: boolean }) {
   return (
-    <label className={`flex items-start gap-3 rounded-[14px] border p-3.5 has-checked:border-v has-checked:bg-vt ${missing ? "border-dashed border-line2 opacity-70" : "border-line"} ${live ? "cursor-pointer" : ""}`}>
-      <input type="checkbox" name="competitors" value={handle} defaultChecked={checked} disabled={!live} className="mt-1 size-4" />
-      <Initial name={name || handle} size={32} />
-      <span className="min-w-0 text-sm">
-        <span className="flex flex-wrap items-center gap-x-2">
-          <a href={`https://www.instagram.com/${handle}/`} target="_blank" rel="noreferrer" className="font-semibold hover:text-vtx">
-            @{handle}
-          </a>
-          {name && <span className={`text-xs ${muted}`}>{name}</span>}
+    <label
+      className={`flex items-center gap-3 rounded-[14px] border p-3.5 transition-colors has-checked:border-v has-checked:bg-vt ${missing ? "border-dashed border-line2 opacity-70" : "border-line"} ${live ? "cursor-pointer hover:border-line2" : ""}`}
+    >
+      <Initial name={name || handle} src={logo} size={40} round />
+      <span className="min-w-0 flex-1 text-sm">
+        <span className="flex flex-wrap items-baseline gap-x-2">
+          <span className="font-semibold">@{handle}</span>
+          {name && <span className={`truncate text-xs ${muted}`}>{name}</span>}
         </span>
         <span className={`block text-xs ${missing ? "text-w" : muted}`}>{note}</span>
       </span>
+      <a
+        href={`https://www.instagram.com/${handle}/`}
+        target="_blank"
+        rel="noreferrer"
+        title="Open on Instagram"
+        aria-label={`Open @${handle} on Instagram`}
+        className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted hover:bg-sunk hover:text-vtx"
+      >
+        <Icon name="ext" size={15} />
+      </a>
+      <input type="checkbox" name="competitors" value={handle} defaultChecked={checked} disabled={!live} aria-label={`Use @${handle}`} className="size-[18px] shrink-0 cursor-pointer rounded accent-v disabled:cursor-default" />
     </label>
   );
 }
