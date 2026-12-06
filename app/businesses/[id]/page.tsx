@@ -187,7 +187,7 @@ function Overview({ d, back, live }: { d: Detail; back: string; live: boolean })
         </dl>
         {b.notes && <p className="mt-4 whitespace-pre-wrap text-sm">{b.notes}</p>}
       </Section>
-      <PitchPanel pitch={d.pitch} id={id} back={back} live={live} latestRun={b.analysisRuns} />
+      <PitchPanel pitch={d.pitch} script={d.pitchScript} id={id} back={back} live={live} latestRun={b.analysisRuns} />
       </div>
 
       <BrandToolkit kit={d.brandToolkit} id={id} back={back} live={live} hasWebsite={!!b.website} />
@@ -266,6 +266,7 @@ async function Outcomes({ me, d, back, live, run, pv }: { me: Actor; d: Detail; 
   const pick = (kind: string) => o.analysis.find((x) => x.kind === kind)?.data as Doc;
   const report: Report = reportFromOutcomes(o.analysis);
   const runPitch = o.analysis.filter((x) => x.kind === "pitch_summary").sort((x, y) => y.version - x.version)[0] ?? null;
+  const runScript = o.analysis.filter((x) => x.kind === "pitch_script").sort((x, y) => y.version - x.version)[0] ?? null;
   const shortlisted = new Set(d.creators.filter((c) => !c.deletedAt).map((c) => c.handle));
   const collabs: Doc[] = pick("what_works")?.pastCollaborations ?? [];
   const generated = o.analysis[0]?.generatedAt;
@@ -331,7 +332,7 @@ async function Outcomes({ me, d, back, live, run, pv }: { me: Actor; d: Detail; 
           </p>
         )}
       </Section>
-      {o.run > 0 && <PitchPanel pitch={runPitch} id={id} back={back} live={live} latestRun={o.latestRun} run={o.run} />}
+      {o.run > 0 && <PitchPanel pitch={runPitch} script={runScript} id={id} back={back} live={live} latestRun={o.latestRun} run={o.run} />}
       {o.run > 0 && <ReportView r={report} brand={b.brand} competitors={b.competitors} businessId={live ? id : undefined} shortlisted={shortlisted} />}
 
       {o.run > 0 && <PostThemes pc={d.postClassification} id={id} back={back} live={live} />}
@@ -583,8 +584,9 @@ function BrandToolkit({ kit, id, back, live, hasWebsite }: { kit: Doc | null; id
 }
 
 /** Claude's talking points for a run, with a button to write (or rewrite) them. Without `run`, uses the latest run. */
-function PitchPanel({ pitch, id, back, live, latestRun, run }: { pitch: Doc | null; id: string; back: string; live: boolean; latestRun: number; run?: number }) {
+function PitchPanel({ pitch, script, id, back, live, latestRun, run }: { pitch: Doc | null; script?: Doc | null; id: string; back: string; live: boolean; latestRun: number; run?: number }) {
   const p = pitch?.data as Doc;
+  const sc = script?.data as Doc;
   return (
     <aside className="flex flex-col gap-3.5 rounded-[20px] border border-white/6 bg-talk p-6 text-white shadow-sh">
       <div>
@@ -631,6 +633,32 @@ function PitchPanel({ pitch, id, back, live, latestRun, run }: { pitch: Doc | nu
             {p ? "Rewrite talking points" : "Write talking points"}
           </SubmitButton>
         </form>
+      )}
+      {live && latestRun > 0 && (
+        <details className="border-t border-white/10 pt-3" open={!!sc}>
+          <summary className="cursor-pointer text-sm font-medium">Have your own pitch script? Weave the findings in</summary>
+          <form action={mutate} className="mt-2.5 grid gap-2">
+            <Op op="pitch.enhance_script" back={back} id={id} run={run ? String(run) : ""} />
+            <textarea
+              name="script"
+              required
+              rows={5}
+              defaultValue={sc?.repScript ?? ""}
+              placeholder="Paste your existing sales pitch script…"
+              className="min-h-28 w-full rounded-[14px] bg-white/10 p-3 text-sm text-white placeholder:text-talktx outline-none focus:ring-2 focus:ring-white/30"
+            />
+            <SubmitButton pending="Incorporating…" className="inline-flex min-h-10 items-center gap-2 justify-self-start rounded-full bg-white/15 px-4 text-sm font-medium hover:bg-white/25">
+              <Icon name="spark" size={16} />
+              {sc ? "Redo with findings" : "Incorporate the findings"}
+            </SubmitButton>
+          </form>
+          {sc?.script && (
+            <div className="mt-3">
+              <p className="mb-1 text-xs text-talktx">Your script with the findings woven in · {sc.model} · v{script?.version}</p>
+              <p className="whitespace-pre-wrap rounded-[14px] bg-white/7 p-3.5 text-sm leading-normal">{sc.script}</p>
+            </div>
+          )}
+        </details>
       )}
     </aside>
   );

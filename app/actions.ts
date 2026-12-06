@@ -43,6 +43,7 @@ const OPS: Record<string, (a: Actor | null, f: Fields) => Promise<unknown>> = {
   "user.update": (a, f) => s.updateUser(a, f.userId, f),
   "analysis.run": (a, f) => runAnalysis(a, f.id),
   "pitch.write": (a, f) => writePitch(a, f.id, f.run),
+  "pitch.enhance_script": (a, f) => s.enhancePitchScript(a, f.id, f.run, f.script),
   "competitors.suggest": (a, f) => findCompetitors(a, f.id),
 };
 
