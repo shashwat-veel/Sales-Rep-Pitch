@@ -10,6 +10,9 @@ export type Lead = {
   postedAt: string | null;
   snippet: string;
   pay: string;
+  website?: string; // best-effort, pulled from the post text when present
+  instagram?: string; // handle (no @)
+  socials?: { platform: string; url: string }[];
 };
 export type SourceResult = { source: SourceId; ok: boolean; error: string; leads: Lead[]; fetchedAt: string };
 
@@ -55,6 +58,43 @@ async function getJson(f: F, url: string, init: RequestInit = {}) {
   const res = await f(url, { ...init, headers: { ...UA, ...(init.headers ?? {}) }, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
+}
+
+// Job-board domains, ATS/apply hosts and link shorteners — never the brand's own site.
+const SKIP_HOST = /remotive\.com|remoteok\.com|arbeitnow\.com|himalayas\.app|adzuna|upwork\.com|greenhouse\.io|lever\.co|workable\.com|ashbyhq\.com|bamboohr\.com|recruitee|jobs\.|bit\.ly|goo\.gl|t\.co|lnkd\.in|w3\.org|schema\.org|gravatar|google\.com|mailto/i;
+const PLATFORM = (host: string) =>
+  /instagram\.com|instagr\.am/.test(host) ? "instagram"
+  : /tiktok\.com/.test(host) ? "tiktok"
+  : /youtube\.com|youtu\.be/.test(host) ? "youtube"
+  : /facebook\.com|fb\.com/.test(host) ? "facebook"
+  : /twitter\.com|x\.com/.test(host) ? "x"
+  : /linkedin\.com/.test(host) ? "linkedin"
+  : "";
+
+/** Best-effort website + socials pulled from a job post's raw text (hrefs survive in the raw HTML). */
+export function extractSocials(text: string) {
+  const urls = [...new Set((text.match(/https?:\/\/[^\s"'<>)\]]+/gi) ?? []).map((u) => u.replace(/[.,)\]]+$/, "")))];
+  const socials: { platform: string; url: string }[] = [];
+  let website = "";
+  let instagram = "";
+  const seen = new Set<string>();
+  for (const url of urls) {
+    const host = url.replace(/^https?:\/\//i, "").split("/")[0].toLowerCase();
+    const platform = PLATFORM(host);
+    if (platform) {
+      if (platform === "instagram" && !instagram) {
+        const m = url.match(/(?:instagram\.com|instagr\.am)\/([a-z0-9._]{2,30})/i);
+        if (m) instagram = m[1].toLowerCase();
+      }
+      if (!seen.has(platform)) {
+        seen.add(platform);
+        socials.push({ platform, url });
+      }
+    } else if (!website && !SKIP_HOST.test(host)) {
+      website = url;
+    }
+  }
+  return { ...(website ? { website } : {}), ...(instagram ? { instagram } : {}), ...(socials.length ? { socials } : {}) };
 }
 
 type Raw = Record<string, unknown>;
@@ -217,7 +257,7 @@ export async function fetchSource(id: SourceId, opt: { fetch?: F; env?: Record<s
   const fetchedAt = new Date().toISOString();
   try {
     const all = await FETCHERS[id](opt.fetch ?? fetch, opt.env ?? process.env);
-    const leads: Lead[] = all.filter((l) => UGC.test(l._text)).map(({ _text, ...l }) => (void _text, l));
+    const leads: Lead[] = all.filter((l) => UGC.test(l._text)).map(({ _text, ...l }) => ({ ...l, ...extractSocials(_text) }));
     return { source: id, ok: true, error: "", leads, fetchedAt };
   } catch (e) {
     return { source: id, ok: false, error: (e as Error).message, leads: [], fetchedAt };
