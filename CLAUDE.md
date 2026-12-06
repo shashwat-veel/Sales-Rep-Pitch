@@ -67,13 +67,11 @@ Shared dev/qa databases are VPN-only and **read-only** for this kind of work.
 3. ~~Website crawl for products/niche~~ — built (`lib/brandkit.ts`) in-app rather than reusing Selena's extractor.
 4. Outreach status per creator (requested → with data team → imported → contacted → interested → confirmed).
 5. Before it leaves the internal network: login rate limiting, password reset, HTTPS.
-6. Upwork leads: `lib/leads.ts` has the Upwork GraphQL query, but its field names are unverified (Upwork's docs returned 403).
-   Get an Upwork API key, check the query in their API explorer, then set `UPWORK_ACCESS_TOKEN`.
 
 ## Lead sources (/leads) and competitor discovery
 
-- `/leads` lists businesses posting jobs for UGC creators: Remotive, Remote OK and Arbeitnow (public JSON APIs) and Upwork
-  (official GraphQL, needs a token). Remotive and Remote OK require visible attribution links (kept in the page footer);
+- `/leads` lists businesses posting jobs for UGC creators from public job-board APIs (see `SOURCES` in `lib/leads.ts`).
+  Remotive and Remote OK require visible attribution links (kept in the page footer);
   Remotive asks for at most ~4 calls a day, so results are cached 6 hours per server (`lib/leads.ts`).
 - Competitor discovery (`lib/competitors.ts`): Claude proposes accounts from the niche, each is checked with Business
   Discovery, ideas are saved as `competitor_suggestions` versions, and nothing changes until the rep saves their picks.

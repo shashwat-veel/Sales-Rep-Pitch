@@ -64,7 +64,7 @@ async function BusinessView({ params, searchParams }: PageProps<"/businesses/[id
   return (
     <>
       <div className="border-b border-line bg-card">
-        <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-[18px] px-4 pb-[22px] sm:px-[4vw]">
+        <div className="mx-auto flex w-full max-w-[1240px] flex-col gap-[18px] px-4 pb-[22px] sm:px-8">
           <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 pt-[18px] text-[13px] text-muted">
             <Link href="/businesses" className="rounded-md px-1 py-0.5 hover:text-vtx">
               Pipeline
@@ -119,7 +119,7 @@ async function BusinessView({ params, searchParams }: PageProps<"/businesses/[id
         </div>
       </div>
       <div className="sticky top-16 z-20 border-b border-line bg-card/90 backdrop-blur-md">
-        <nav className="mx-auto flex w-full max-w-[1240px] gap-[26px] overflow-x-auto px-4 [scrollbar-width:none] sm:px-[4vw]" aria-label="Sections">
+        <nav className="mx-auto flex w-full max-w-[1240px] gap-[26px] overflow-x-auto px-4 [scrollbar-width:none] sm:px-8" aria-label="Sections">
           {TABS.map(([t, text]) => {
             const n = t === "creators" ? d.creators.length : t === "meetings" ? b.meetingCount : 0;
             return (

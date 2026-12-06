@@ -16,7 +16,7 @@ export const card = "rounded-[20px] border border-line bg-card shadow-sh";
 export const pill = "inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-3 py-0.5 text-xs font-medium leading-normal";
 export const cap = "text-xs font-medium text-muted";
 /** Page width and padding shared by every page. */
-export const page = "mx-auto w-full max-w-[1240px] px-4 pt-8 pb-16 sm:px-[4vw]";
+export const page = "mx-auto w-full max-w-[1240px] px-4 pt-8 pb-16 sm:px-8";
 
 type D = Date | string | null | undefined;
 export const fmtDate = (d: D) => (d ? new Date(d).toISOString().slice(0, 10) : "–");
