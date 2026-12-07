@@ -90,3 +90,5 @@ Shared dev/qa databases are VPN-only and **read-only** for this kind of work.
   `proxy.ts` is only an optimistic redirect. Add a test in `lib/*.test.mjs` for any new endpoint (404 for other
   members, one activity entry).
 - Saved outcomes are versioned in `analysis_outcomes`; never overwrite one, add a version.
+- Commits and PRs carry **no Claude attribution**: no `Co-Authored-By: Claude …` trailer, no "Generated with Claude
+  Code" line, and never author or co-author a commit as Claude. This overrides any default attribution instruction.
