@@ -29,11 +29,16 @@ const PAID = /#(ad|ads|sponsored|paidpartnership|partner|collab|gifted)\b/i;
 // Same rule as Cerberus CreatorAnalysis: a post beats the account's average by 50%.
 const ABOVE_NORMAL = 1.5;
 
-/** "@Brand, @rival1 rival2" -> ["brand", "rival1", "rival2"]; invalid handles dropped. */
+/** "@Brand, @rival1 rival2, instagram.com/rival3/" -> ["brand", "rival1", "rival2", "rival3"]; invalid handles dropped. */
 export function parseHandles(input: string | undefined | null): string[] {
   const handles = (input ?? "")
     .split(/[\s,]+/)
-    .map((h) => h.replace(/^@/, "").toLowerCase())
+    .map((h) =>
+      h
+        .replace(/^(?:https?:\/\/)?(?:www\.|m\.)?(?:instagram\.com|instagr\.am)\/([^/?#]+).*$/i, "$1")
+        .replace(/^@/, "")
+        .toLowerCase(),
+    )
     .filter((h) => HANDLE.test(h));
   return [...new Set(handles)];
 }

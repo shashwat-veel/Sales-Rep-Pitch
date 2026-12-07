@@ -1,7 +1,6 @@
 import type { Analysis } from "@/lib/analyze";
 import { engagementBenchmark } from "@/lib/benchmark";
 import type { Report } from "@/lib/report";
-import { mutate } from "./actions";
 import { Icon } from "./ui";
 
 const compact = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
@@ -12,10 +11,9 @@ const ig = (h: string) => `https://www.instagram.com/${h}/`;
 const adLibrary = (q: string) =>
   `https://www.facebook.com/ads/library/?active_status=all&ad_type=all&country=ALL&media_type=all&search_type=keyword_unordered&q=${encodeURIComponent(q)}`;
 
-/** The saved analysis of one run. With `businessId`, each tagged creator gets an "Add to shortlist" button. */
-export function ReportView({ r, brand, competitors, businessId, shortlisted }: { r: Report; brand: string; competitors: string[]; businessId?: string; shortlisted?: Set<string> }) {
+/** The saved analysis of one run. */
+export function ReportView({ r, brand }: { r: Report; brand: string }) {
   const accounts = [r.brand, ...r.competitors].filter((a): a is Analysis => a !== null);
-  const csvHref = `/api/creators?${new URLSearchParams({ brand, competitors: competitors.join(",") })}`;
 
   return (
     <div className="grid gap-6">
@@ -67,22 +65,6 @@ export function ReportView({ r, brand, competitors, businessId, shortlisted }: {
         </>
       )}
 
-      <Section
-        title={`Creators they tag (${r.creators.length})`}
-        note="Accounts found in the business's and competitors' captions, ordered by those who tag the business back and by engagement first. 'Tagged them' means the creator mentions the business/competitors in their own posts. Tags can include other brands, so check before outreach. Not yet checked against Veel."
-        action={
-          r.creators.length > 0 && (
-            <a
-              href={csvHref}
-              className="inline-flex min-h-9 items-center whitespace-nowrap rounded-full border border-line2 bg-card px-3.5 text-[13px] font-medium hover:border-v hover:text-vtx"
-            >
-              Download request list (CSV)
-            </a>
-          )
-        }
-      >
-        <CreatorTable r={r} brand={brand} businessId={businessId} shortlisted={shortlisted} />
-      </Section>
     </div>
   );
 }
@@ -454,89 +436,3 @@ function AdsCompare({ r, brand }: { r: Report; brand: string }) {
   );
 }
 
-function CreatorTable({ r, brand, businessId, shortlisted }: { r: Report; brand: string; businessId?: string; shortlisted?: Set<string> }) {
-  if (r.creators.length === 0) return <p className="text-sm text-muted">No tagged accounts found in recent captions.</p>;
-  return (
-    <div className="overflow-x-auto rounded-2xl border border-line">
-      <table className="w-full min-w-[760px] text-sm">
-        <thead className="bg-sunk text-left text-xs text-muted">
-          <tr>
-            {["Account", "Tagged by", "Tagged them", "Paid tags", "Followers", "Eng. rate", "Shared hashtags", ...(businessId ? ["Shortlist"] : [])].map((h) => (
-              <th key={h} className="px-3 py-2 font-medium">
-                {h}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {r.creators.map((c) => (
-            <tr key={c.handle} className="border-t border-line align-top">
-              <td className="px-3 py-2">
-                <div className="flex items-center gap-2">
-                  <Avatar src={c.profile?.avatar} size={32} name={c.handle} />
-                  <div className="min-w-0">
-                    <span className="flex items-center gap-1.5">
-                      <a href={ig(c.handle)} target="_blank" rel="noreferrer" className="font-medium hover:underline">
-                        @{c.handle}
-                      </a>
-                      {c.onVeel && <span className="rounded-full bg-okb px-1.5 py-0.5 text-[10px] font-semibold text-ok">On Veel</span>}
-                    </span>
-                    <div className="truncate text-xs text-muted">{c.profile ? c.profile.name : "Personal, private or not found"}</div>
-                  </div>
-                </div>
-              </td>
-              <td className="px-3 py-2">
-                <div className="flex flex-wrap gap-1">
-                  {c.mentionedBy.map((m) => (
-                    <span
-                      key={m}
-                      className={`rounded-full px-2.5 py-0.5 text-xs ${
-                        m === brand ? "bg-okb text-ok" : "bg-vt text-vtx"
-                      }`}
-                    >
-                      @{m}
-                    </span>
-                  ))}
-                </div>
-              </td>
-              <td className="px-3 py-2">
-                {c.tagsBack.length ? (
-                  <div className="flex flex-wrap gap-1">
-                    {c.tagsBack.map((m) => (
-                      <span key={m} className={`rounded-full px-2.5 py-0.5 text-xs ${m === brand ? "bg-okb text-ok" : "bg-vt text-vtx"}`}>
-                        @{m}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <span className="text-muted">–</span>
-                )}
-              </td>
-              <td className="px-3 py-2 tabular-nums">{c.paid || "–"}</td>
-              <td className="px-3 py-2 tabular-nums">{c.profile ? compact.format(c.profile.followers) : "–"}</td>
-              <td className="px-3 py-2 tabular-nums">{c.profile ? pct(c.profile.engagementRate) : "–"}</td>
-              <td className="px-3 py-2 text-xs text-muted">
-                {c.profile?.sharedHashtags.length ? c.profile.sharedHashtags.slice(0, 5).map((t) => `#${t}`).join(" ") : "–"}
-              </td>
-              {businessId && (
-                <td className="px-3 py-2">
-                  {shortlisted?.has(c.handle) ? (
-                    <span className="text-xs text-ok">On shortlist</span>
-                  ) : (
-                    <form action={mutate}>
-                      <input type="hidden" name="op" value="creator.add" />
-                      <input type="hidden" name="id" value={businessId} />
-                      <input type="hidden" name="handle" value={c.handle} />
-                      <input type="hidden" name="back" value={`/businesses/${businessId}?tab=outcomes`} />
-                      <button className="inline-flex h-8 items-center rounded-full bg-v px-3 text-xs font-medium text-white hover:bg-vh">Add</button>
-                    </form>
-                  )}
-                </td>
-              )}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  );
-}
