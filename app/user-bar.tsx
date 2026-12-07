@@ -13,7 +13,7 @@ export async function UserBar() {
   const admin = user.role === "super_admin";
   const links: [string, string, IconName][] = [
     ["/businesses", "Pipeline", "board"],
-    ["/leads", "Leads", "briefcase"],
+    ["/leads", "UGC leads", "briefcase"],
     ["/analytics", "Analytics", "chart"],
   ];
   if (admin) links.push(["/admin", "Dashboard", "chart"], ["/admin/members", "Team", "users"], ["/admin/activity", "Activity", "activity"]);

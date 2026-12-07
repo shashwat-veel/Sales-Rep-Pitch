@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
-import { PIPELINE, statusLabel } from "@/lib/pipeline";
-import { listBusinesses, listUsers } from "@/lib/services";
+import { FOLLOW_UPS, PIPELINE, statusLabel } from "@/lib/pipeline";
+import { listBusinesses, listUsers, pipelineSummary } from "@/lib/services";
 import { pageActor } from "@/lib/session";
 import { addBusiness } from "../actions";
 import { FilterForm } from "../filter-form";
-import { button, card, DateRangePill, STAGE_COLOR, Flash, fmtDate, Icon, Initial, label, muted, one, page, Pager, pill, pillOn, pillSelect, smallButton, Table } from "../ui";
+import { button, card, DateRangePill, Kpi, STAGE_COLOR, Flash, fmtDate, Icon, Initial, label, muted, one, page, Pager, pill, pillOn, pillSelect, smallButton, Table } from "../ui";
 
 export const metadata = { title: "Businesses · Prospect report" };
 
@@ -25,16 +25,20 @@ async function List({ searchParams }: { searchParams: SP }) {
   const me = await pageActor();
   const isAdmin = me.role === "super_admin";
   const sp = await searchParams;
-  const params = Object.fromEntries(["q", "status", "from", "to", "ownerId", "sort"].map((k) => [k, one(sp[k])]).filter(([, v]) => v));
-  const [list, users] = await Promise.all([
+  const params = Object.fromEntries(["q", "status", "followUp", "from", "to", "ownerId", "sort"].map((k) => [k, one(sp[k])]).filter(([, v]) => v));
+  const [list, users, sum] = await Promise.all([
     listBusinesses(me, { ...params, page: one(sp.page) }).catch(() => ({ items: [], total: 0, page: 1, pages: 1 })),
     isAdmin ? listUsers(me) : Promise.resolve([]),
+    pipelineSummary(me),
   ]);
 
   const view = one(sp.view) === "table" ? "table" : "board";
   const pagerParams = view === "table" ? { ...params, view } : params;
   const viewHref = (v: string) => `/businesses?${new URLSearchParams(v === "table" ? { ...params, view: v } : params)}`;
-  const filtered = Object.keys(params).some((k) => k !== "sort");
+  const filtered = Object.keys(params).length > 0;
+  const keep: Record<string, string> = view === "table" ? { view } : {};
+  const notOwner: Record<string, string> = Object.fromEntries(Object.entries(params).filter(([k]) => k !== "ownerId")) as Record<string, string>;
+  const mine = params.ownerId === me.id;
 
   return (
     <>
@@ -43,37 +47,35 @@ async function List({ searchParams }: { searchParams: SP }) {
           <Icon name="spark" size={13} />
           Business research
         </span>
-        <h1 className="max-w-[16ch] text-[clamp(30px,4.6vw,50px)] font-bold tracking-[-.03em]">
-          Know the business <em className="text-em not-italic">before</em> the first call
+        <h1 className="max-w-[22ch] text-balance text-[clamp(30px,4.6vw,50px)] font-bold tracking-[-.03em]">
+          Know the business. <em className="text-em not-italic">Pitch with confidence.</em>
         </h1>
-        <p className="max-w-[56ch] text-base text-muted">
-          Add their Instagram and up to 3 competitors. You&apos;ll see what works on their feed, where competitors beat them, and which creators they
-          tag. Every result is saved.
+        <p className="max-w-[66ch] text-base text-muted">
+          Discover what&apos;s working, where competitors stand, and opportunities worth pitching.
         </p>
         <form action={addBusiness} className="grid w-full max-w-[720px] gap-4 text-left">
           <label className={label}>
             <span>
-              Instagram account <span className="font-semibold text-bad">*</span>
+              Business Instagram <span className="font-semibold text-bad">*</span>
             </span>
             <span className={fbox}>
               <Icon name="insta" className="text-muted" />
-              <span className="text-base text-muted">@</span>
-              <input name="brand" placeholder="business" required autoComplete="off" spellCheck={false} className="min-h-[52px] w-full bg-transparent text-base outline-none" />
+              <input name="brand" placeholder="@businessname" required autoComplete="off" spellCheck={false} className="min-h-[52px] w-full bg-transparent text-base outline-none" />
             </span>
           </label>
           <label className={label}>
             <span>
-              Competitors <span className="font-normal text-muted">· optional, up to 3</span>
+              Competitor Instagram accounts <span className="font-normal text-muted">· Optional · Up to 3</span>
             </span>
             <span className={fbox}>
-              <Icon name="users" className="text-muted" />
-              <input name="competitors" placeholder="rival1, rival2, rival3" autoComplete="off" spellCheck={false} className="min-h-[52px] w-full bg-transparent text-base outline-none" />
+              <Icon name="insta" className="text-muted" />
+              <input name="competitors" placeholder="@competitor1, @competitor2" autoComplete="off" spellCheck={false} className="min-h-[52px] w-full bg-transparent text-base outline-none" />
             </span>
-            <span className="text-xs font-normal text-muted">Type handles like @rival or paste profile links, separated by commas.</span>
+            <span className="text-xs font-normal text-muted">Enter Instagram usernames or profile links, separated by commas.</span>
           </label>
           <div className="flex justify-end">
             <button className={`${button} min-h-[52px] px-[30px] max-sm:w-full`}>
-              Start research <Icon name="arrow" />
+              Analyze business <Icon name="arrow" />
             </button>
           </div>
         </form>
@@ -81,32 +83,85 @@ async function List({ searchParams }: { searchParams: SP }) {
       </section>
 
       <section className="grid gap-5">
-        <div className="flex flex-wrap items-end gap-3">
+        <div className="flex flex-wrap items-start gap-3">
           <div className="min-w-60 flex-1">
-            <h2 className="text-[28px] font-semibold">Pipeline</h2>
-            <p className={`mt-1 ${muted}`}>
-              {isAdmin ? "Every business your team is pitching" : "Every business you're pitching"}, from first research until they join Veel or say no.
-            </p>
+            <h2 className="text-[28px] font-semibold">Sales pipeline</h2>
+            <p className={`mt-1 ${muted}`}>Track each business from initial research to joining Veel.</p>
           </div>
-          <span className={`text-sm ${muted}`}>{list.total} total</span>
+          <a href="#new" className={`${button} min-h-11 px-5`}>
+            <Icon name="plus" size={16} /> Add lead
+          </a>
+        </div>
+
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
+          <Kpi label="Total leads" value={sum.total} />
+          <Kpi label="Active leads" value={sum.active} />
+          <Kpi label="Joined Veel" value={sum.joined} />
+          <Kpi label="Follow-ups due" value={sum.due} hint={sum.due ? "today or overdue" : undefined} tone="w" />
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3 border-b border-line">
+          {isAdmin && (
+            <nav aria-label="Whose leads" className="flex gap-1">
+              {(
+                [
+                  ["All leads", { ...notOwner, ...keep }, !params.ownerId],
+                  ["My leads", { ...notOwner, ownerId: me.id, ...keep }, mine],
+                ] as const
+              ).map(([text, q, on]) => (
+                <Link
+                  key={text}
+                  href={`/businesses?${new URLSearchParams(q)}`}
+                  aria-current={on ? "page" : undefined}
+                  className={`-mb-px border-b-2 px-3 py-2.5 text-[15px] font-medium ${on ? "border-v text-ink" : "border-transparent text-muted hover:text-ink"}`}
+                >
+                  {text}
+                </Link>
+              ))}
+            </nav>
+          )}
+          <span className="flex-1" />
+          <div className="pb-2">
+            <div role="group" aria-label="Choose view" className="inline-flex rounded-full border border-line2 bg-sunk p-[3px]">
+              {(
+                [
+                  ["board", "Board", "board"],
+                  ["table", "Table", "list"],
+                ] as const
+              ).map(([v, text, icon]) => (
+                <Link
+                  key={v}
+                  href={viewHref(v)}
+                  aria-current={view === v ? "true" : undefined}
+                  className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium ${view === v ? "bg-card text-ink shadow-sh" : "text-muted"}`}
+                >
+                  <Icon name={icon} size={15} />
+                  {text}
+                </Link>
+              ))}
+            </div>
+          </div>
         </div>
 
         <FilterForm action="/businesses" className="flex flex-wrap items-center gap-2.5">
           {view === "table" && <input type="hidden" name="view" value="table" />}
-          <label className="flex min-h-10 flex-[1_1_240px] items-center gap-2 rounded-full border border-line2 bg-card px-3.5 focus-within:border-v focus-within:ring-4 focus-within:ring-ring sm:max-w-[340px]">
+          <label className="flex min-h-12 w-full items-center gap-2.5 rounded-2xl border border-line2 bg-card px-4 focus-within:border-v focus-within:ring-4 focus-within:ring-ring">
             <Icon name="search" size={16} className="text-muted" />
             <span className="sr-only">Search name, handle or website</span>
-            <input name="q" defaultValue={params.q} placeholder="Search name or @handle" className="min-h-[38px] w-full bg-transparent text-[15px] outline-none" />
+            <input name="q" defaultValue={params.q} placeholder="Search business or @username" className="min-h-[38px] w-full bg-transparent text-[15px] outline-none" />
           </label>
           <label>
             <span className="sr-only">Status</span>
             <select name="status" defaultValue={params.status ?? ""} className={`${pillSelect} ${params.status ? pillOn : ""}`}>
               <option value="">All stages</option>
-              {PIPELINE.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
+              <option value="active">Active leads</option>
+              <optgroup label="Stage">
+                {PIPELINE.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </optgroup>
               {isAdmin && <option value="deleted">Deleted</option>}
             </select>
           </label>
@@ -114,7 +169,7 @@ async function List({ searchParams }: { searchParams: SP }) {
             <label>
               <span className="sr-only">Member</span>
               <select name="ownerId" defaultValue={params.ownerId ?? ""} className={`${pillSelect} ${params.ownerId ? pillOn : ""}`}>
-                <option value="">All reps</option>
+                <option value="">All sales reps</option>
                 {users.map((u) => (
                   <option key={String(u._id)} value={String(u._id)}>
                     {u.name}
@@ -125,9 +180,20 @@ async function List({ searchParams }: { searchParams: SP }) {
           )}
           <label>
             <span className="sr-only">Sort by</span>
-            <select name="sort" defaultValue={params.sort ?? ""} className={pillSelect}>
-              <option value="">Last updated</option>
-              <option value="created">Date added</option>
+            <select name="sort" defaultValue={params.sort ?? ""} className={`${pillSelect} ${params.sort ? pillOn : ""}`}>
+              <option value="">Recently updated</option>
+              <option value="created">Recently added</option>
+            </select>
+          </label>
+          <label>
+            <span className="sr-only">Follow-up</span>
+            <select name="followUp" defaultValue={params.followUp ?? ""} className={`${pillSelect} ${params.followUp ? pillOn : ""}`}>
+              <option value="">All follow-ups</option>
+              {FOLLOW_UPS.map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.label}
+                </option>
+              ))}
             </select>
           </label>
           <DateRangePill label="Date added" from={params.from} to={params.to} />
@@ -136,33 +202,14 @@ async function List({ searchParams }: { searchParams: SP }) {
               Clear
             </Link>
           )}
-          <span className="flex-1" />
-          <div role="group" aria-label="Choose view" className="inline-flex rounded-full border border-line2 bg-sunk p-[3px]">
-            {(
-              [
-                ["board", "Board", "board"],
-                ["table", "Table", "list"],
-              ] as const
-            ).map(([v, text, icon]) => (
-              <Link
-                key={v}
-                href={viewHref(v)}
-                aria-current={view === v ? "true" : undefined}
-                className={`inline-flex min-h-[34px] items-center gap-1.5 rounded-full px-3.5 text-[13px] font-medium ${view === v ? "bg-card text-ink shadow-sh" : "text-muted"}`}
-              >
-                <Icon name={icon} size={15} />
-                {text}
-              </Link>
-            ))}
-          </div>
         </FilterForm>
 
         {list.items.length === 0 ? (
           <div className={`${card} grid justify-items-center gap-3 p-10 text-center`}>
-            <p className={`text-sm ${muted}`}>{filtered ? "No businesses match your search." : "No businesses yet. Research your first one above."}</p>
+            <p className={`text-sm ${muted}`}>{filtered ? "No leads match these filters." : "No leads yet. Add your first one above."}</p>
           </div>
         ) : view === "board" ? (
-          <Board items={list.items} isAdmin={isAdmin} />
+          <Board items={list.items} />
         ) : (
           <Table head={["Business", "Stage", ...(isAdmin ? ["Owner"] : []), "Website", "Niche", "Meetings", "Next follow-up", "Last update"]} minWidth={isAdmin ? 1000 : 900}>
             {list.items.map((b) => {
@@ -215,59 +262,63 @@ function Stage({ status }: { status: string }) {
 
 type Item = Awaited<ReturnType<typeof listBusinesses>>["items"][number];
 
-/** Kanban by stage. Shows the businesses on this page of results. */
-function Board({ items, isAdmin }: { items: Item[]; isAdmin: boolean }) {
+/** Kanban by stage, wrapping into rows. Shows the businesses on this page of results. */
+function Board({ items }: { items: Item[] }) {
   return (
-    <div className="overflow-x-auto pb-2">
-      <div className="grid min-w-[1960px] grid-cols-[repeat(9,minmax(210px,1fr))] gap-3">
-        {PIPELINE.map((st) => {
-          const col = items.filter((b) => b.status === st.id);
-          return (
-            <section key={st.id} aria-label={st.label} className="flex min-h-[320px] flex-col gap-2.5 rounded-2xl bg-sunk p-3">
-              <h3 className="flex items-center gap-2 text-[13px] font-semibold">
-                <span className="size-2 rounded-full" style={{ background: STAGE_COLOR[st.id] }} />
-                {st.label}
-                <span className="ml-auto rounded-full bg-card px-2 text-xs leading-[22px]">{col.length}</span>
-              </h3>
-              {col.length === 0 ? (
-                <div className="rounded-[14px] border-[1.5px] border-dashed border-line2 p-3.5 text-center text-xs text-muted">No businesses here</div>
-              ) : (
-                col.map((b) => {
-                  const owner = b.ownerId as unknown as { name?: string } | null;
-                  return (
-                    <Link
-                      key={String(b._id)}
-                      href={`/businesses/${b._id}`}
-                      className={`flex flex-col gap-2.5 rounded-[14px] border border-line bg-card p-3.5 shadow-sh transition hover:border-v active:translate-y-px ${b.deletedAt ? "opacity-60" : ""}`}
-                    >
-                      <span className="flex items-center gap-2.5">
-                        <Initial name={b.name || b.brand} size={32} />
-                        <span className="min-w-0">
-                          <span className="block truncate text-sm leading-tight font-semibold">{b.name || `@${b.brand}`}</span>
-                          <span className="text-xs text-muted">@{b.brand}</span>
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(290px,1fr))] items-start gap-3">
+      {PIPELINE.map((st) => {
+        const col = items.filter((b) => b.status === st.id);
+        return (
+          <section key={st.id} aria-label={st.label} className="flex flex-col gap-2.5 rounded-2xl bg-sunk p-3">
+            <h3 className="flex items-center gap-2 px-1 text-sm font-semibold">
+              <span className="size-2 rounded-full" style={{ background: STAGE_COLOR[st.id] }} />
+              {st.label}
+              <span className="ml-auto rounded-full bg-card px-2 text-xs leading-[22px]">{col.length}</span>
+            </h3>
+            {col.length === 0 ? (
+              <div className="rounded-[14px] border-[1.5px] border-dashed border-line2 px-3.5 py-6 text-center text-[13px] text-muted">{st.empty}</div>
+            ) : (
+              col.map((b) => {
+                const owner = b.ownerId as unknown as { name?: string } | null;
+                return (
+                  <Link
+                    key={String(b._id)}
+                    href={`/businesses/${b._id}`}
+                    className={`flex flex-col gap-3 rounded-[14px] border border-line bg-card p-3.5 shadow-sh transition hover:border-v active:translate-y-px ${b.deletedAt ? "opacity-60" : ""}`}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <Initial name={b.name || b.brand} size={36} />
+                      <span className="min-w-0">
+                        <span className="block truncate text-[15px] leading-tight font-semibold">{b.name || `@${b.brand}`}</span>
+                        <span className="text-[13px] text-muted">@{b.brand}</span>
+                      </span>
+                      {b.deletedAt && <span className={`${pill} ml-auto bg-badb text-bad`}>Deleted</span>}
+                    </span>
+                    <span className="grid gap-1">
+                      <span className="text-xs text-muted">Next action</span>
+                      <span className="text-sm font-medium">{st.next}</span>
+                      {b.nextFollowUpDate && (
+                        <span className="flex items-center gap-1.5 text-[13px] text-muted">
+                          <Icon name="cal" size={13} />
+                          {new Date(b.nextFollowUpDate).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}
                         </span>
-                      </span>
-                      <span className="flex items-center gap-1.5 text-xs text-muted">
-                        <Icon name="cal" size={13} />
-                        {b.nextFollowUpDate ? `Follow-up ${fmtDate(b.nextFollowUpDate)}` : `Updated ${fmtDate(b.updatedAt)}`}
-                      </span>
-                      <span className="flex flex-wrap items-center gap-1.5">
-                        {b.meetingCount > 0 && (
-                          <span className={`${pill} bg-vt text-vtx`}>
-                            {b.meetingCount} meeting{b.meetingCount > 1 ? "s" : ""}
-                          </span>
-                        )}
-                        {b.deletedAt && <span className={`${pill} bg-badb text-bad`}>Deleted</span>}
-                        {isAdmin && <span className="ml-auto text-xs text-muted">{owner?.name ?? "–"}</span>}
-                      </span>
-                    </Link>
-                  );
-                })
-              )}
-            </section>
-          );
-        })}
-      </div>
+                      )}
+                    </span>
+                    <span className="flex items-center gap-2 border-t border-line pt-2.5 text-[13px] text-muted">
+                      Assigned to {owner?.name?.split(" ")[0] ?? "–"}
+                      {b.meetingCount > 0 && (
+                        <span className={`${pill} ml-auto bg-vt text-vtx`}>
+                          {b.meetingCount} meeting{b.meetingCount > 1 ? "s" : ""}
+                        </span>
+                      )}
+                    </span>
+                  </Link>
+                );
+              })
+            )}
+          </section>
+        );
+      })}
     </div>
   );
 }

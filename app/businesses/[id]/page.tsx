@@ -59,7 +59,8 @@ async function BusinessView({ params, searchParams }: PageProps<"/businesses/[id
     throw e;
   }
   const b = d.business as Doc;
-  const back = `/businesses/${id}?tab=${tab}`;
+  // Matches the address bar when the tab is the default, so actions can re-render in place (see mutate).
+  const back = one(sp.tab) ? `/businesses/${id}?tab=${tab}` : `/businesses/${id}`;
   const live = !b.deletedAt;
 
   return (
@@ -278,7 +279,6 @@ async function Outcomes({ me, d, back, live, run, pv }: { me: Actor; d: Detail; 
   );
   const runPitch = o.analysis.filter((x) => x.kind === "pitch_summary").sort((x, y) => y.version - x.version)[0] ?? null;
   const runScript = o.analysis.filter((x) => x.kind === "pitch_script").sort((x, y) => y.version - x.version)[0] ?? null;
-  const shortlisted = new Set(d.creators.filter((c) => !c.deletedAt).map((c) => c.handle));
   const collabs: Doc[] = pick("what_works")?.pastCollaborations ?? [];
   const generated = o.analysis[0]?.generatedAt;
 
@@ -344,7 +344,7 @@ async function Outcomes({ me, d, back, live, run, pv }: { me: Actor; d: Detail; 
         )}
       </Section>
       {o.run > 0 && <PitchPanel pitch={runPitch} script={runScript} id={id} back={back} live={live} latestRun={o.latestRun} run={o.run} />}
-      {o.run > 0 && <ReportView r={report} brand={b.brand} competitors={b.competitors} businessId={live ? id : undefined} shortlisted={shortlisted} />}
+      {o.run > 0 && <ReportView r={report} brand={b.brand} />}
 
       {o.run > 0 && <PostThemes pc={d.postClassification} id={id} back={back} live={live} />}
 

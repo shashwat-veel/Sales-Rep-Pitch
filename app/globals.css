@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 /* Veel brand: violet #4119F4, navy ink #040231, lavender ground #F8F8FF, Poppins.
-   Light and dark follow the system unless the rep picks one in the top bar (data-theme on <html>). */
+   Light by default; the rep can switch to dark in the top bar (data-theme on <html>). */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --bg: light-dark(#f8f8ff, #06051a);
   --card: light-dark(#ffffff, #0f0d2b);
   --sunk: light-dark(#f2f1fe, #151239);

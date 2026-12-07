@@ -34,10 +34,14 @@ export const pillSelect = "min-h-10 cursor-pointer rounded-full border border-li
 export const pillOn = "border-v bg-vt text-vtx";
 
 /** "Date" pill that opens From / To date fields (names `from` and `to`). */
+const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" });
+
 export function DateRangePill({ label: text = "Date", from, to }: { label?: string; from?: string; to?: string }) {
   return (
     <details className="relative">
-      <summary className={`${pillSelect} flex list-none items-center ${from || to ? pillOn : ""}`}>{text}</summary>
+      <summary className={`${pillSelect} flex list-none items-center whitespace-nowrap ${from || to ? pillOn : ""}`}>
+        {from || to ? `${text}: ${from ? day(from) : "start"} – ${to ? day(to) : "today"}` : text}
+      </summary>
       <div className={`${card} absolute z-20 mt-2 grid w-64 gap-3 p-4`}>
         <label className={label}>
           From

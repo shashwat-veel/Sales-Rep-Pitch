@@ -1,5 +1,6 @@
 "use server";
 
+import { refresh } from "next/cache";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { requestMeta, SESSION_COOKIE } from "@/lib/api";
@@ -92,6 +93,14 @@ async function findCompetitors(actor: Actor | null, id: unknown) {
   await s.saveCompetitorIdeas(actor, id, await suggestCompetitors(input, lookup));
 }
 
+/** The form was sent from `back` itself (extra params like ?run= allowed); a stale ?error= still needs the redirect to clear it. */
+function onPage(referer: string | null, back: string) {
+  if (!referer) return false;
+  const now = new URL(referer);
+  const to = new URL(back, now);
+  return now.pathname === to.pathname && !now.searchParams.has("error") && [...to.searchParams].every(([k, v]) => now.searchParams.get(k) === v);
+}
+
 export async function mutate(form: FormData) {
   const f = fields(form);
   const back = safeBack(f.back);
@@ -99,7 +108,10 @@ export async function mutate(form: FormData) {
   if (!op) redirect(withError(back, "Unknown action"));
   const actor = await currentActor();
   await attempt(back, () => op(actor, f));
-  redirect(f.op === "business.delete" ? "/businesses" : back);
+  if (f.op === "business.delete") redirect("/businesses");
+  // Already on that page: re-render in place so the scroll position stays (a redirect jumps to the top).
+  if (onPage((await headers()).get("referer"), back)) return refresh();
+  redirect(back);
 }
 
 /** Add a business, run its first analysis, open it. */
