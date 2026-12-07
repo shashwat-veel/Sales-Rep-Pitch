@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Poppins } from "next/font/google";
 import { Suspense } from "react";
 import "./globals.css";
+import { MenuCloser } from "./menu-closer";
 import { UserBar } from "./user-bar";
 
 const poppins = Poppins({
@@ -29,6 +30,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <UserBar />
         </Suspense>
         {children}
+        <MenuCloser />
       </body>
     </html>
   );

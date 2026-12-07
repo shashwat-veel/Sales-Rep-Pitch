@@ -273,52 +273,97 @@ function Board({ items }: { items: Item[] }) {
             <h3 className="flex items-center gap-2 px-1 text-sm font-semibold">
               <span className="size-2 rounded-full" style={{ background: STAGE_COLOR[st.id] }} />
               {st.label}
-              <span className="ml-auto rounded-full bg-card px-2 text-xs leading-[22px]">{col.length}</span>
+              {col.length > 3 && <span className="ml-auto text-xs font-normal text-muted">{col.length} · scroll</span>}
             </h3>
             {col.length === 0 ? (
-              <div className="rounded-[14px] border-[1.5px] border-dashed border-line2 px-3.5 py-6 text-center text-[13px] text-muted">{st.empty}</div>
+              <div className="flex min-h-36 items-center justify-center rounded-[14px] border border-dashed border-line2 px-3.5 text-center text-sm text-muted">
+                {st.empty}
+              </div>
             ) : (
-              col.map((b) => {
-                const owner = b.ownerId as unknown as { name?: string } | null;
-                return (
-                  <Link
-                    key={String(b._id)}
-                    href={`/businesses/${b._id}`}
-                    className={`flex flex-col gap-3 rounded-[14px] border border-line bg-card p-3.5 shadow-sh transition hover:border-v active:translate-y-px ${b.deletedAt ? "opacity-60" : ""}`}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Initial name={b.name || b.brand} size={36} />
-                      <span className="min-w-0">
-                        <span className="block truncate text-[15px] leading-tight font-semibold">{b.name || `@${b.brand}`}</span>
-                        <span className="text-[13px] text-muted">@{b.brand}</span>
+              // About three cards tall; longer stages scroll inside the column.
+              <div className="-mr-1.5 grid max-h-[560px] gap-2.5 overflow-y-auto overscroll-contain pr-1.5 [scrollbar-width:thin]">
+                {col.map((b) => {
+                  const owner = b.ownerId as unknown as {
+                    name?: string;
+                  } | null;
+                  return (
+                    // The name link stretches over the card (after:inset-0); the menu sits above it.
+                    <div
+                      key={String(b._id)}
+                      className={`relative flex flex-col gap-3 rounded-[14px] border border-line bg-card p-3.5 shadow-sh transition has-[a:hover]:border-v ${b.deletedAt ? "opacity-60" : ""}`}
+                    >
+                      <span className="flex items-start gap-2.5">
+                        <Initial name={b.name || b.brand} size={36} />
+                        <span className="min-w-0 flex-1">
+                          <Link
+                            href={`/businesses/${b._id}`}
+                            className="block truncate text-[15px] leading-tight font-semibold after:absolute after:inset-0 after:rounded-[14px]"
+                          >
+                            {b.name || `@${b.brand}`}
+                          </Link>
+                          <span className="text-[13px] text-muted">@{b.brand}</span>
+                        </span>
+                        {b.deletedAt && <span className={`${pill} bg-badb text-bad`}>Deleted</span>}
+                        <CardMenu id={String(b._id)} name={b.name || b.brand} />
                       </span>
-                      {b.deletedAt && <span className={`${pill} ml-auto bg-badb text-bad`}>Deleted</span>}
-                    </span>
-                    <span className="grid gap-1">
-                      <span className="text-xs text-muted">Next action</span>
-                      <span className="text-sm font-medium">{st.next}</span>
-                      {b.nextFollowUpDate && (
-                        <span className="flex items-center gap-1.5 text-[13px] text-muted">
-                          <Icon name="cal" size={13} />
-                          {new Date(b.nextFollowUpDate).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" })}
-                        </span>
-                      )}
-                    </span>
-                    <span className="flex items-center gap-2 border-t border-line pt-2.5 text-[13px] text-muted">
-                      Assigned to {owner?.name?.split(" ")[0] ?? "–"}
-                      {b.meetingCount > 0 && (
-                        <span className={`${pill} ml-auto bg-vt text-vtx`}>
-                          {b.meetingCount} meeting{b.meetingCount > 1 ? "s" : ""}
-                        </span>
-                      )}
-                    </span>
-                  </Link>
-                );
-              })
+                      <span className="grid gap-1">
+                        <span className="text-xs text-muted">Next action</span>
+                        <span className="text-sm font-medium">{st.next}</span>
+                        {b.nextFollowUpDate && (
+                          <span className="flex items-center gap-1.5 text-[13px] text-muted">
+                            <Icon name="cal" size={13} />
+                            {new Date(b.nextFollowUpDate).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              timeZone: "UTC",
+                            })}
+                          </span>
+                        )}
+                      </span>
+                      <span className="flex items-center gap-2 border-t border-line pt-2.5 text-[13px] text-muted">
+                        Assigned to {owner?.name?.split(" ")[0] ?? "–"}
+                        {b.meetingCount > 0 && (
+                          <span className={`${pill} ml-auto bg-vt text-vtx`}>
+                            {b.meetingCount} meeting
+                            {b.meetingCount > 1 ? "s" : ""}
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             )}
           </section>
         );
       })}
     </div>
+  );
+}
+
+/** Quick links from a pipeline card. A <details> menu: no client JS needed. */
+function CardMenu({ id, name }: { id: string; name: string }) {
+  const items: [string, string][] = [
+    ["Open", ""],
+    ["Change stage", "?tab=status"],
+    ["Add meeting notes", "?tab=meetings"],
+    ["View research", "?tab=outcomes"],
+  ];
+  return (
+    <details data-menu className="relative z-10 shrink-0">
+      <summary
+        aria-label={`Actions for ${name}`}
+        className="flex size-7 cursor-pointer list-none items-center justify-center rounded-full text-lg leading-none text-muted hover:bg-sunk hover:text-ink"
+      >
+        …
+      </summary>
+      <div className={`${card} absolute right-0 z-20 mt-1 grid w-48 p-1.5`}>
+        {items.map(([text, q]) => (
+          <Link key={text} href={`/businesses/${id}${q}`} className="rounded-lg px-3 py-2 text-sm hover:bg-sunk">
+            {text}
+          </Link>
+        ))}
+      </div>
+    </details>
   );
 }

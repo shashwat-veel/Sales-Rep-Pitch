@@ -16,4 +16,11 @@ for (const [name, M] of Object.entries(BUSINESS_MODELS)) {
   const r = await (M as any).updateMany({ $or: [{ ownerId: { $exists: false } }, { ownerId: null }] }, { $set: { ownerId: admin._id } });
   console.log(`${name.padEnd(22)} ${r.modifiedCount} assigned to ${admin.email}`);
 }
+// Dec 2026 pipeline: "Creators lined up" became "Research complete"; "Negotiation" was dropped (its businesses go back to
+// "Proposal sent", the stage before it). History keeps the old names as a record of what happened.
+const businesses = mongoose.connection.collection("businesses"); // raw collection: the old ids are no longer in the schema enum
+for (const [from, to] of [["creators_lined_up", "research_complete"], ["negotiation", "proposal_sent"]]) {
+  const r = await businesses.updateMany({ status: from }, { $set: { status: to } });
+  console.log(`businesses ${from} -> ${to}: ${r.modifiedCount}`);
+}
 await mongoose.disconnect();

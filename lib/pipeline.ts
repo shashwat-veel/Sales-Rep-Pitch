@@ -2,10 +2,9 @@
 export const PIPELINE = [
   { id: "new", label: "New lead", next: "Start research", empty: "No new leads" },
   { id: "researching", label: "Researching", next: "Finish research", empty: "No leads in research" },
-  { id: "creators_lined_up", label: "Creators lined up", next: "Send proposal", empty: "No creators lined up" },
-  { id: "proposal_sent", label: "Proposal sent", next: "Follow up on proposal", empty: "No proposals sent" },
+  { id: "research_complete", label: "Research complete", next: "Book a meeting", empty: "No completed research" },
   { id: "meeting_scheduled", label: "Meeting scheduled", next: "Prepare for meeting", empty: "No meetings scheduled" },
-  { id: "negotiation", label: "Negotiation", next: "Close the deal", empty: "No leads in negotiation" },
+  { id: "proposal_sent", label: "Proposal sent", next: "Follow up on proposal", empty: "No proposals sent" },
   { id: "won", label: "Joined Veel", next: "Start onboarding", empty: "No leads joined yet" },
   { id: "lost", label: "Not interested", next: "View notes", empty: "No leads marked not interested" },
   { id: "on_hold", label: "On hold", next: "Reconnect", empty: "No leads on hold" },
@@ -23,7 +22,9 @@ export const FOLLOW_UPS = [
   { id: "upcoming", label: "Upcoming" },
   { id: "none", label: "No follow-up scheduled" },
 ] as const;
-export const statusLabel = (id: string | null | undefined) => PIPELINE.find((s) => s.id === id)?.label ?? id ?? "–";
+/** Stages removed in Dec 2026 (npm run migrate moves businesses off them); old history entries still show these names. */
+const RETIRED: Record<string, string> = { creators_lined_up: "Creators lined up", negotiation: "Negotiation" };
+export const statusLabel = (id: string | null | undefined) => PIPELINE.find((s) => s.id === id)?.label ?? (id && RETIRED[id]) ?? id ?? "–";
 
 export type ActionItem = { text: string; assignee: string; dueDate: Date | null; done: boolean };
 

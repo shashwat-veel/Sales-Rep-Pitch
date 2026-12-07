@@ -20,7 +20,7 @@ export const cap = "text-xs font-medium text-muted";
 export const STAGE_COLOR: Record<string, string> = {
   new: "#9D9AC6",
   researching: "#4119F4",
-  creators_lined_up: "#0E7490",
+  research_complete: "#0E7490",
   proposal_sent: "#7A4B00",
   meeting_scheduled: "#B45309",
   negotiation: "#B4234A",
@@ -38,7 +38,7 @@ const day = (d: string) => new Date(d).toLocaleDateString("en-GB", { day: "numer
 
 export function DateRangePill({ label: text = "Date", from, to }: { label?: string; from?: string; to?: string }) {
   return (
-    <details className="relative">
+    <details data-menu className="relative">
       <summary className={`${pillSelect} flex list-none items-center whitespace-nowrap ${from || to ? pillOn : ""}`}>
         {from || to ? `${text}: ${from ? day(from) : "start"} – ${to ? day(to) : "today"}` : text}
       </summary>

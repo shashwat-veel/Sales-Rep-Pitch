@@ -82,11 +82,11 @@ if (process.env.NODE_ENV === "production") {
 } else {
   const demos: [string, string, [string, string[], string[], [string, string?][]][]][] = [
     ["Alice Demo", "alice@demo.local", [
-      ["glowcandles", ["waxworks", "lumenco"], ["maya.makes", "studio_june", "localeats"], [["researching"], ["creators_lined_up"], ["proposal_sent"], ["meeting_scheduled"]]],
+      ["glowcandles", ["waxworks", "lumenco"], ["maya.makes", "studio_june", "localeats"], [["researching"], ["research_complete"], ["meeting_scheduled"]]],
       ["northbrew", ["roastroom"], ["coffee.kim", "brewdaily"], [["researching"], ["lost", "Chose an agency"]]],
     ]],
     ["Bob Demo", "bob@demo.local", [
-      ["fitfuel_bar", ["proteinpal", "snackwise"], ["gymwithsam", "runclub.ny", "eatclean.jo"], [["researching"], ["creators_lined_up"], ["proposal_sent"], ["negotiation"], ["won"]]],
+      ["fitfuel_bar", ["proteinpal", "snackwise"], ["gymwithsam", "runclub.ny", "eatclean.jo"], [["researching"], ["research_complete"], ["meeting_scheduled"], ["proposal_sent"], ["won"]]],
       ["petpals_shop", ["furfriends"], ["doggo.dan", "catlady.co"], [["researching"], ["on_hold", "Waiting for Q1 budget"]]],
     ]],
   ];
