@@ -19,7 +19,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${poppins.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" data-theme="light" className={`${poppins.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
         {/* Apply the saved theme before first paint, so dark mode doesn't flash. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />

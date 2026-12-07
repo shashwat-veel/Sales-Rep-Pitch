@@ -24,7 +24,7 @@ import {
   Session,
   User,
 } from "./models.ts";
-import { BUSINESS_STATUSES, NOTE_REQUIRED, parseActionItems, statusLabel } from "./pipeline.ts";
+import { BUSINESS_STATUSES, FOLLOW_UPS, INACTIVE, NOTE_REQUIRED, parseActionItems, statusLabel } from "./pipeline.ts";
 import type { Pitch } from "./pitch.ts";
 import type { Report } from "./report.ts";
 import { hashPassword, verifyPassword } from "./password.ts";
@@ -49,12 +49,12 @@ type Meta = { ip?: string | null; userAgent?: string | null };
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const toActor = (u: any, meta: Meta): Actor => ({ id: String(u._id), name: u.name, email: u.email, role: u.role, ...meta });
 
-/** Inclusive YYYY-MM-DD range on createdAt. */
-function dateRange(from?: unknown, to?: unknown) {
+/** Inclusive YYYY-MM-DD range on createdAt (or another date field). */
+function dateRange(from?: unknown, to?: unknown, field = "createdAt") {
   const r: Record<string, Date> = {};
   if (str(from) && !isNaN(Date.parse(str(from)))) r.$gte = new Date(str(from));
   if (str(to) && !isNaN(Date.parse(str(to)))) r.$lt = new Date(Date.parse(str(to)) + 86_400_000);
-  return Object.keys(r).length ? { createdAt: r } : {};
+  return Object.keys(r).length ? { [field]: r } : {};
 }
 
 // ---------------------------------------------------------------- auth
@@ -172,11 +172,37 @@ const competitorList = (v: unknown, brand: string) =>
     .slice(0, 3);
 
 /** Server-side paginated list. Members get their own live businesses; the super admin gets all, deleted included. */
+/** Follow-up dates are calendar days (stored at UTC midnight); "today" is the UTC day. `now` is for tests. */
+function followUpFilter(kind: string, now?: unknown) {
+  const day = new Date(typeof now === "string" && now ? now : Date.now());
+  const start = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate()));
+  const end = new Date(start.getTime() + 86_400_000);
+  if (kind === "none") return { nextFollowUpDate: null };
+  if (kind === "overdue") return { nextFollowUpDate: { $lt: start } };
+  if (kind === "today") return { nextFollowUpDate: { $gte: start, $lt: end } };
+  return { nextFollowUpDate: { $gte: end } };
+}
+
+/** Header numbers for the pipeline: all live leads, active ones, joined Veel, and active leads with a follow-up due by today. */
+export async function pipelineSummary(actor: Actor | null) {
+  const me = requireAuth(actor);
+  const live = { ...scope(me), deletedAt: null };
+  const [total, active, joined, due] = await Promise.all([
+    Business.countDocuments(live),
+    Business.countDocuments({ ...live, status: { $nin: INACTIVE } }),
+    Business.countDocuments({ ...live, status: "won" }),
+    Business.countDocuments({ ...live, status: { $nin: INACTIVE }, $or: [followUpFilter("overdue"), followUpFilter("today")] }),
+  ]);
+  return { total, active, joined, due };
+}
+
 export async function listBusinesses(actor: Actor | null, f: Record<string, unknown> = {}) {
   const me = requireAuth(actor);
   const filter: Record<string, unknown> = { ...scope(me), ...dateRange(f.from, f.to) };
   if (f.status === "deleted" && isAdmin(me)) filter.deletedAt = { $ne: null };
+  else if (f.status === "active") filter.status = { $nin: INACTIVE };
   else if (f.status) filter.status = oneOf(BUSINESS_STATUSES, f.status, "status");
+  if (f.followUp) Object.assign(filter, followUpFilter(oneOf(FOLLOW_UPS.map((x) => x.id), f.followUp, "follow-up"), f.now));
   const q = str(f.q).replace(/^@/, "");
   if (q) {
     const re = { $regex: escapeRegex(q), $options: "i" };
@@ -785,7 +811,7 @@ export async function pipelineAnalytics(actor: Actor | null) {
   const me = requireAuth(actor);
   const [businesses, history, creators] = await Promise.all([
     Business.find({ ...scope(me), deletedAt: null }).select("status").lean(),
-    BusinessStatusHistory.find(scope(me)).select("toStatus changedAt").lean(),
+    BusinessStatusHistory.find(scope(me)).select("businessId toStatus changedAt").lean(),
     CreatorRequest.find({ ...scope(me), deletedAt: null }).select("status").lean(),
   ]);
   const tally = <T>(rows: T[], key: (r: T) => string) => {
@@ -795,10 +821,16 @@ export async function pipelineAnalytics(actor: Actor | null) {
   };
   const byStatusMap = tally(businesses, (b) => b.status);
   const creatorMap = tally(creators, (c) => c.status);
-  // month (YYYY-MM) -> status -> count of businesses that entered that status that month
+  // month (YYYY-MM) -> status -> live businesses that entered that status that month. Each business counts once per
+  // stage and month, and deleted businesses are left out, so this agrees with the "by stage" numbers.
+  const live = new Set(businesses.map((b) => String(b._id)));
+  const seen = new Set<string>();
   const months = new Map<string, Map<string, number>>();
   for (const h of history) {
     const m = new Date(h.changedAt).toISOString().slice(0, 7);
+    const once = `${m}|${h.toStatus}|${h.businessId}`;
+    if (!live.has(String(h.businessId)) || seen.has(once)) continue;
+    seen.add(once);
     const row = months.get(m) ?? new Map<string, number>();
     row.set(h.toStatus, (row.get(h.toStatus) ?? 0) + 1);
     months.set(m, row);
@@ -1178,7 +1210,8 @@ export async function memberOverview(actor: Actor | null, userId: unknown) {
 }
 
 /** Per member: live businesses by status, creators confirmed, proposals sent. */
-export async function dashboard(actor: Actor | null) {
+/** With from/to: businesses added, proposals sent and creators confirmed (last updated) in that period. */
+export async function dashboard(actor: Actor | null, f: Record<string, unknown> = {}) {
   requireRole(actor, "super_admin");
   const count = async (M: typeof CreatorRequest | typeof Proposal, match: Record<string, unknown>): Promise<Map<string, number>> =>
     new Map(
@@ -1189,9 +1222,10 @@ export async function dashboard(actor: Actor | null) {
     );
   const [users, byStatus, confirmed, sent] = await Promise.all([
     User.find().select("-passwordHash").sort({ role: -1, name: 1 }).lean(),
-    Business.aggregate([{ $match: { deletedAt: null } }, { $group: { _id: { o: "$ownerId", s: "$status" }, n: { $sum: 1 } } }]),
-    count(CreatorRequest, { status: "confirmed" }),
-    count(Proposal, { status: "sent" }),
+    Business.aggregate([{ $match: { deletedAt: null, ...dateRange(f.from, f.to) } }, { $group: { _id: { o: "$ownerId", s: "$status" }, n: { $sum: 1 } } }]),
+    // shortcut: no confirmedAt is stored, so updatedAt stands in for when a creator was confirmed.
+    count(CreatorRequest, { status: "confirmed", ...dateRange(f.from, f.to, "updatedAt") }),
+    count(Proposal, { status: "sent", ...dateRange(f.from, f.to, "sentAt") }),
   ]);
   const rows = users.map((u) => {
     const mine = byStatus.filter((r) => String(r._id.o) === String(u._id));

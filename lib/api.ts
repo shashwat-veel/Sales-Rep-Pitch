@@ -16,7 +16,7 @@ const ROUTES: [string, string, Handler][] = [
   ["PATCH", "/api/users/:id", async (c) => s.updateUser(c.actor, c.p.id, c.body)],
   ["GET", "/api/users/:id/overview", async (c) => s.memberOverview(c.actor, c.p.id)],
   ["GET", "/api/activity", async (c) => s.listActivity(c.actor, c.q)],
-  ["GET", "/api/dashboard", async (c) => s.dashboard(c.actor)],
+  ["GET", "/api/dashboard", async (c) => s.dashboard(c.actor, c.q)],
   ["GET", "/api/leads", async (c) => s.listLeads(c.actor, c.q)],
 
   ["GET", "/api/businesses", async (c) => s.listBusinesses(c.actor, c.q)],

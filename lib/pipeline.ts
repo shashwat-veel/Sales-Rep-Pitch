@@ -1,20 +1,28 @@
 /** Business pipeline. Edit this list to change the statuses; order is the order shown in the UI. */
 export const PIPELINE = [
-  { id: "new", label: "New" },
-  { id: "researching", label: "Researching" },
-  { id: "creators_lined_up", label: "Creators Lined Up" },
-  { id: "proposal_sent", label: "Proposal Sent" },
-  { id: "meeting_scheduled", label: "Meeting Scheduled" },
-  { id: "negotiation", label: "Negotiation" },
-  { id: "won", label: "Won" },
-  { id: "lost", label: "Lost" },
-  { id: "on_hold", label: "On Hold" },
+  { id: "new", label: "New lead", next: "Start research", empty: "No new leads" },
+  { id: "researching", label: "Researching", next: "Finish research", empty: "No leads in research" },
+  { id: "creators_lined_up", label: "Creators lined up", next: "Send proposal", empty: "No creators lined up" },
+  { id: "proposal_sent", label: "Proposal sent", next: "Follow up on proposal", empty: "No proposals sent" },
+  { id: "meeting_scheduled", label: "Meeting scheduled", next: "Prepare for meeting", empty: "No meetings scheduled" },
+  { id: "negotiation", label: "Negotiation", next: "Close the deal", empty: "No leads in negotiation" },
+  { id: "won", label: "Joined Veel", next: "Start onboarding", empty: "No leads joined yet" },
+  { id: "lost", label: "Not interested", next: "View notes", empty: "No leads marked not interested" },
+  { id: "on_hold", label: "On hold", next: "Reconnect", empty: "No leads on hold" },
 ] as const;
 
 export type BusinessStatus = (typeof PIPELINE)[number]["id"];
 export const BUSINESS_STATUSES = PIPELINE.map((s) => s.id) as BusinessStatus[];
 /** Moving to these needs a reason. */
 export const NOTE_REQUIRED: readonly string[] = ["lost", "on_hold"];
+/** Stages that count as closed or paused; every other stage is an active lead. */
+export const INACTIVE: BusinessStatus[] = ["won", "lost", "on_hold"];
+export const FOLLOW_UPS = [
+  { id: "overdue", label: "Overdue" },
+  { id: "today", label: "Due today" },
+  { id: "upcoming", label: "Upcoming" },
+  { id: "none", label: "No follow-up scheduled" },
+] as const;
 export const statusLabel = (id: string | null | undefined) => PIPELINE.find((s) => s.id === id)?.label ?? id ?? "–";
 
 export type ActionItem = { text: string; assignee: string; dueDate: Date | null; done: boolean };

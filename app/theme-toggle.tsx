@@ -4,20 +4,14 @@ import { useSyncExternalStore } from "react";
 import { Icon } from "./ui";
 
 type Theme = "light" | "dark";
-const DARK = "(prefers-color-scheme: dark)";
 
 // The theme lives on <html data-theme>; layout.tsx sets it from localStorage before first paint.
 function subscribe(cb: () => void) {
   const obs = new MutationObserver(cb);
   obs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  const mq = matchMedia(DARK);
-  mq.addEventListener("change", cb);
-  return () => {
-    obs.disconnect();
-    mq.removeEventListener("change", cb);
-  };
+  return () => obs.disconnect();
 }
-const current = (): Theme => (document.documentElement.dataset.theme as Theme | undefined) ?? (matchMedia(DARK).matches ? "dark" : "light");
+const current = (): Theme => (document.documentElement.dataset.theme === "dark" ? "dark" : "light");
 
 function pick(t: Theme) {
   document.documentElement.dataset.theme = t;

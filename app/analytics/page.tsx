@@ -70,8 +70,8 @@ async function View() {
     <div className="grid gap-6 [&>*]:min-w-0">
       <section className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-4">
         <Kpi label="Businesses" value={a.total} hint="not deleted" tone="muted" />
-        <Kpi label="Active in pipeline" value={active} hint="excludes won and lost" tone="muted" />
-        <Kpi label="Won" value={won} hint={a.total ? `${Math.round((won / a.total) * 100)}% of businesses` : undefined} tone={won ? "ok" : "muted"} />
+        <Kpi label="Active in pipeline" value={active} hint="excludes joined Veel and not interested" tone="muted" />
+        <Kpi label="Joined Veel" value={won} hint={a.total ? `${Math.round((won / a.total) * 100)}% of businesses` : undefined} tone={won ? "ok" : "muted"} />
         <Kpi label="In outreach" value={inOutreach} hint="creators shortlisted" tone="muted" />
       </section>
 
@@ -89,7 +89,7 @@ async function View() {
         </Section>
       </div>
 
-      <Section title="Entered each stage, by month" note="How many businesses moved into each stage in a month, e.g. how many were contacted or had a meeting scheduled.">
+      <Section title="Entered each stage, by month" note="How many businesses reached each stage in a month. A business that has since moved on still counts in the stages it passed through; deleted businesses are left out.">
         {a.enteredByMonth.length === 0 ? (
           <div className="rounded-[14px] border-[1.5px] border-dashed border-line2 p-4 text-center text-[13px] text-muted">No status changes recorded yet.</div>
         ) : (
