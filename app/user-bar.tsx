@@ -31,9 +31,6 @@ export async function UserBar() {
         </Link>
         <NavLinks links={links} />
         <span className="ml-auto flex items-center gap-2.5">
-          <Link href="/businesses#new" className="flex size-10 items-center justify-center rounded-full border border-line bg-card text-ink2 hover:border-v hover:text-vtx" aria-label="Research a new business">
-            <Icon name="plus" />
-          </Link>
           <ThemeToggle />
           {/* Name and role live in the tooltip: with every nav link the bar has no room for them on one row. */}
           <span title={`${user.name} · ${admin ? "Super admin" : "Sales rep"}`} className="flex rounded-full border border-line bg-card p-[3px]">
